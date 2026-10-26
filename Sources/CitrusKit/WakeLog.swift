@@ -191,6 +191,24 @@ public enum WakeLog {
         }
     }
 
+    /// Whether the log shows the Mac on battery within `SleepSession.pluggedInAllowance`
+    /// of `wokeAt`: a charger found connected on waking was then plugged in just
+    /// before, waking the Mac, rather than charging it through the sleep. Plugging
+    /// in wakes the Mac, and that wake is logged as still on battery.
+    public static func onBattery(_ log: String, until wokeAt: Date) -> Bool {
+        let earliest = wokeAt.addingTimeInterval(-SleepSession.pluggedInAllowance)
+        // Newest first: the lines that matter are at the end of a week's log. Lines
+        // can be slightly out of order, so stop only well before the window.
+        for line in log.split(separator: "\n", omittingEmptySubsequences: true).reversed() {
+            guard line.count > 26, let date = timestamp.date(from: String(line.prefix(25))) else { continue }
+            if date < earliest.addingTimeInterval(-3600) { break }
+            guard date >= earliest, date <= wokeAt else { continue }
+            // "Using Batt (Charge:80%)", "Using BATT (…)", "Using Batt(Charge: 80)"
+            if line.range(of: "Using Batt", options: .caseInsensitive) != nil { return true }
+        }
+        return false
+    }
+
     private static func darkWake(at date: Date, message: Substring,
                                  scheduled: (request: String, detail: String)?) -> DarkWake {
         var wake = darkWakeReason(at: date, message: message, scheduled: scheduled)

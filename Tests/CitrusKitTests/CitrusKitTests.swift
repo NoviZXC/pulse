@@ -1167,6 +1167,16 @@ struct FakeSMC: SMCReading {
                              sleptAt: Self.night, wokeAt: Self.night + 600) == nil)
     }
 
+    @Test func countsASleepEndedByPluggingIn() throws {
+        let wake = Self.night + 8 * 3600
+        let session = try #require(SleepSession(before: Self.battery(4000), after: Self.battery(3900, plugged: true),
+                                                sleptAt: Self.night, wokeAt: wake, pluggedInOnWaking: true))
+        #expect(session.endCapacity == 3900)
+        // Still not when it was on power as it fell asleep.
+        #expect(SleepSession(before: Self.battery(4000, plugged: true), after: Self.battery(3900, plugged: true),
+                             sleptAt: Self.night, wokeAt: wake, pluggedInOnWaking: true) == nil)
+    }
+
     @Test func treatsASmallGaugeRiseAsNoLoss() throws {
         // The gauge revised the charge up by 20 mAh (0.4%) after heavy use: no loss.
         let rested = try #require(SleepSession(before: Self.battery(4000), after: Self.battery(4020),
@@ -1535,6 +1545,24 @@ struct FakeSMC: SMCReading {
         // Made as the wake began, and logged just before it.
         #expect(wakes[1].holders == ["mDNSResponder"])
         #expect(wakes[2].holders.isEmpty)
+    }
+
+    @Test func tellsWhetherAChargerWokeTheMac() {
+        let log = """
+        2026-10-26 07:16:35 +0000 Sleep               \tEntering Sleep state due to 'Maintenance Sleep':TCPKeepAlive=active Using Batt (Charge:21%) 1069 secs
+        2026-10-26 08:37:50 +0000 DarkWake            \tDarkWake from Deep Idle [CDNP] : due to smc.sysState.Wake(0x70070000) USB-C_plug SMC.OutboxNotEmpty Using BATT (Charge:21%) 0 secs
+        2026-10-26 08:37:50 +0000 Assertions          \tSummary- [System: PrevIdle PushSrvc SRPrevSleep IPushSrvc kCPU] Using AC(Charge: 21)
+        2026-10-26 08:37:50 +0000 Wake                \tDarkWake to FullWake from Deep Idle [CDNVAP] : due to Notification Using AC (Charge:21%)
+        2026-10-26 09:00:00 +0000 Assertions          \tSummary- [System: PrevIdle DeclUser kDisp] Using Batt(Charge: 25)
+        """
+        let date = { ISO8601DateFormatter().date(from: $0)! }
+        // Plugged in at 08:37:50, which woke the Mac.
+        #expect(WakeLog.onBattery(log, until: date("2026-10-26T08:37:51Z")))
+        // Plugged in at 08:37:50 but woken later: it charged meanwhile.
+        #expect(!WakeLog.onBattery(log, until: date("2026-10-26T08:45:00Z")))
+        // Plugged in during a brief wake, before the log shows battery again.
+        #expect(!WakeLog.onBattery(log, until: date("2026-10-26T07:30:00Z")))
+        #expect(!WakeLog.onBattery("", until: date("2026-10-26T08:37:51Z")))
     }
 
     @Test func readsAppsAndPushesFromTheSystemLog() throws {

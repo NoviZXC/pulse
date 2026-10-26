@@ -80,11 +80,19 @@ public struct SleepSession: Sendable, Equatable, Identifiable {
         return after.currentCapacity != before.currentCapacity || now.timeIntervalSince(wokeAt) >= refreshWait
     }
 
+    /// How long before waking a charger can have been connected for the sleep to
+    /// count as on battery: plugging one in wakes the Mac, and the reading after
+    /// waking takes up to a minute or so, during which the battery barely charges.
+    public static let pluggedInAllowance: TimeInterval = 2 * 60
+
     /// A session from readings taken just before sleep and after waking, or `nil`
     /// when it can't be measured: too short, on power at either end, or charged in between.
-    public init?(before: MacBatterySnapshot, after: MacBatterySnapshot, sleptAt: Date, wokeAt: Date) {
+    /// With `pluggedInOnWaking`, the charger was connected just before waking (see
+    /// `WakeLog.onBattery(_:until:)`), so power at the end still counts as on battery.
+    public init?(before: MacBatterySnapshot, after: MacBatterySnapshot, sleptAt: Date, wokeAt: Date,
+                 pluggedInOnWaking: Bool = false) {
         guard wokeAt.timeIntervalSince(sleptAt) >= Self.minimumDuration,
-              !before.isExternalPowerConnected, !after.isExternalPowerConnected,
+              !before.isExternalPowerConnected, !after.isExternalPowerConnected || pluggedInOnWaking,
               let start = before.currentCapacity, let end = after.currentCapacity,
               let full = after.fullChargeCapacity ?? before.fullChargeCapacity, full > 0,
               (Double(end) - Double(start)) <= Double(full) * Self.restingRise
