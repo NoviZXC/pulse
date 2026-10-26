@@ -1188,6 +1188,20 @@ struct FakeSMC: SMCReading {
                              sleptAt: Self.night, wokeAt: Self.night + 1800) == nil)
     }
 
+    @Test func treatsALargerRiseAsNoLossWhenItNeverCharged() throws {
+        // 70 mAh (1.6%) more after six hours' rest, with the power log showing battery throughout.
+        let wake = Self.night + 6 * 3600
+        let rested = try #require(SleepSession(before: Self.battery(4123), after: Self.battery(4193),
+                                               sleptAt: Self.night, wokeAt: wake, onBatteryThroughout: true))
+        #expect(rested.lossFraction == 0)
+        #expect(SleepSession.rose(from: Self.battery(4123), to: Self.battery(4193)))
+        #expect(!SleepSession.rose(from: Self.battery(4123), to: Self.battery(4100)))
+        // Not when it's on power on waking: it may have charged since.
+        #expect(SleepSession(before: Self.battery(4123), after: Self.battery(4193, plugged: true),
+                             sleptAt: Self.night, wokeAt: wake, pluggedInOnWaking: true,
+                             onBatteryThroughout: true) == nil)
+    }
+
     @Test func flagsHeavyDrainOnLongSleeps() {
         let heavy = SleepSession(start: Self.night, end: Self.night + 5 * 3600,
                                  startCapacity: 4000, endCapacity: 3550, fullChargeCapacity: 4500)
@@ -1563,6 +1577,25 @@ struct FakeSMC: SMCReading {
         // Plugged in during a brief wake, before the log shows battery again.
         #expect(!WakeLog.onBattery(log, until: date("2026-10-26T07:30:00Z")))
         #expect(!WakeLog.onBattery("", until: date("2026-10-26T08:37:51Z")))
+    }
+
+    @Test func tellsWhetherTheMacStayedOnBattery() {
+        let log = """
+        2026-10-26 15:37:17 +0000 Sleep               \tEntering Sleep state due to 'Clamshell Sleep':TCPKeepAlive=active Using Batt (Charge:95%) 48 secs
+        2026-10-26 15:37:19 +0000 Wake Requests       \t[process=mDNSResponder request=Maintenance deltaSecs=7198 wakeAt=2026-10-26 17:37:17 info="upkeep wake"]
+        2026-10-26 15:38:05 +0000 DarkWake            \tDarkWake from Deep Idle [CDNP] : due to smc.sysState.Wake(0x70070000) wifibt SMC.OutboxNotEmpty/ Using BATT (Charge:95%) 9 secs
+        2026-10-26 18:00:00 +0000 Assertions          \tSummary- [System: PrevIdle kCPU] Using AC(Charge: 95)
+        2026-10-26 18:10:00 +0000 DarkWake            \tDarkWake from Deep Idle [CDNP] : due to rtc/Maintenance Using BATT (Charge:96%) 5 secs
+        2026-10-26 21:22:08 +0000 Wake                \tWake from Deep Idle [CDNVA] : due to lid Using BATT (Charge:95%) 519 secs
+        """
+        let date = { ISO8601DateFormatter().date(from: $0)! }
+        #expect(WakeLog.onBattery(log, from: date("2026-10-26T15:37:12Z"), to: date("2026-10-26T17:00:00Z")))
+        // On power for a while in between.
+        #expect(!WakeLog.onBattery(log, from: date("2026-10-26T15:37:12Z"), to: date("2026-10-26T21:22:08Z")))
+        #expect(WakeLog.onBattery(log, from: date("2026-10-26T18:05:00Z"), to: date("2026-10-26T21:22:08Z")))
+        // Nothing logged then.
+        #expect(!WakeLog.onBattery(log, from: date("2026-10-26T16:00:00Z"), to: date("2026-10-26T17:00:00Z")))
+        #expect(!WakeLog.onBattery("", from: date("2026-10-26T15:37:12Z"), to: date("2026-10-26T21:22:08Z")))
     }
 
     @Test func readsAppsAndPushesFromTheSystemLog() throws {

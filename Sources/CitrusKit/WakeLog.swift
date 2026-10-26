@@ -209,6 +209,25 @@ public enum WakeLog {
         return false
     }
 
+    /// Whether the log shows the Mac on battery all through a sleep: some line
+    /// in it says so and none says it was on power. A battery can't charge then,
+    /// so a rise in the remaining charge is the gauge revising its estimate.
+    public static func onBattery(_ log: String, from sleptAt: Date, to wokeAt: Date) -> Bool {
+        var onBattery = false
+        for line in log.split(separator: "\n", omittingEmptySubsequences: true).reversed() {
+            guard line.count > 26, let date = timestamp.date(from: String(line.prefix(25))) else { continue }
+            if date < sleptAt.addingTimeInterval(-3600) { break }
+            guard date >= sleptAt, date <= wokeAt, let using = line.range(of: "Using ") else { continue }
+            let source = line[using.upperBound...]
+            if source.range(of: "Batt", options: [.caseInsensitive, .anchored]) != nil {
+                onBattery = true
+            } else {
+                return false
+            }
+        }
+        return onBattery
+    }
+
     private static func darkWake(at date: Date, message: Substring,
                                  scheduled: (request: String, detail: String)?) -> DarkWake {
         var wake = darkWakeReason(at: date, message: message, scheduled: scheduled)

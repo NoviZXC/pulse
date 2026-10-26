@@ -63,8 +63,9 @@ public struct SleepSession: Sendable, Equatable, Identifiable {
     /// Shorter sleeps are skipped: the gauge's resolution swamps the loss.
     public static let minimumDuration: TimeInterval = 30 * 60
 
-    /// The gauge can revise the remaining charge up a little once the battery
-    /// rests after heavy use; rises up to this share of a full charge count as no loss.
+    /// The gauge can revise the remaining charge up once the battery rests after
+    /// heavy use; rises up to this share of a full charge count as no loss. Larger
+    /// ones, seen after hours of rest, count only when the power log rules out charging.
     public static let restingRise = 0.01
 
     /// Without the gauge's own update time, a reading this long after waking is
@@ -89,16 +90,26 @@ public struct SleepSession: Sendable, Equatable, Identifiable {
     /// when it can't be measured: too short, on power at either end, or charged in between.
     /// With `pluggedInOnWaking`, the charger was connected just before waking (see
     /// `WakeLog.onBattery(_:until:)`), so power at the end still counts as on battery.
+    /// With `onBatteryThroughout`, macOS's power log shows it never charged (see
+    /// `WakeLog.onBattery(_:from:to:)`), so a larger rise counts as no loss too.
     public init?(before: MacBatterySnapshot, after: MacBatterySnapshot, sleptAt: Date, wokeAt: Date,
-                 pluggedInOnWaking: Bool = false) {
+                 pluggedInOnWaking: Bool = false, onBatteryThroughout: Bool = false) {
         guard wokeAt.timeIntervalSince(sleptAt) >= Self.minimumDuration,
               !before.isExternalPowerConnected, !after.isExternalPowerConnected || pluggedInOnWaking,
               let start = before.currentCapacity, let end = after.currentCapacity,
               let full = after.fullChargeCapacity ?? before.fullChargeCapacity, full > 0,
-              (Double(end) - Double(start)) <= Double(full) * Self.restingRise
+              !Self.rose(from: before, to: after) || onBatteryThroughout && !after.isExternalPowerConnected
         else { return nil }
         self.init(start: sleptAt, end: wokeAt, startCapacity: start, endCapacity: min(end, start),
                   fullChargeCapacity: full)
+    }
+
+    /// Whether the remaining charge rose by more than the gauge revises it after
+    /// resting, as charging would.
+    public static func rose(from before: MacBatterySnapshot, to after: MacBatterySnapshot) -> Bool {
+        guard let start = before.currentCapacity, let end = after.currentCapacity,
+              let full = after.fullChargeCapacity ?? before.fullChargeCapacity else { return false }
+        return Double(end) - Double(start) > Double(full) * restingRise
     }
 }
 

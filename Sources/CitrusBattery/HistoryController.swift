@@ -258,25 +258,37 @@ final class HistoryController: ObservableObject {
 
     /// Saves a sleep measured from the readings either side of it.
     private func finishMeasurement(sleep: (date: Date, battery: MacBatterySnapshot), wokeAt: Date,
-                                   after: MacBatterySnapshot, pluggedInOnWaking: Bool? = nil) {
+                                   after: MacBatterySnapshot,
+                                   powerLog: (pluggedInOnWaking: Bool, onBatteryThroughout: Bool)? = nil) {
         guard store != nil else { return }
-        // On power after sleeping on battery: plugging in may be what woke the Mac,
-        // which macOS's power log tells (reading it takes a second or two).
-        if pluggedInOnWaking == nil, !sleep.battery.isExternalPowerConnected, after.isExternalPowerConnected {
+        // On power after sleeping on battery, plugging in may be what woke the Mac;
+        // with more charge, the gauge may have revised its estimate rather than
+        // charged. macOS's power log tells (reading it takes a second or two).
+        if powerLog == nil, !sleep.battery.isExternalPowerConnected,
+           after.isExternalPowerConnected || SleepSession.rose(from: sleep.battery, to: after) {
             Task.detached(priority: .utility) {
-                let plugged = WakeLog.read().map { WakeLog.onBattery($0, until: wokeAt) } ?? false
+                let log = WakeLog.read()
+                let found = (pluggedInOnWaking: log.map { WakeLog.onBattery($0, until: wokeAt) } ?? false,
+                             onBatteryThroughout: log.map { WakeLog.onBattery($0, from: sleep.date, to: wokeAt) }
+                                 ?? false)
                 await MainActor.run { [weak self] in
                     guard let self, !self.isTerminating else { return }
-                    self.finishMeasurement(sleep: sleep, wokeAt: wokeAt, after: after, pluggedInOnWaking: plugged)
+                    self.finishMeasurement(sleep: sleep, wokeAt: wokeAt, after: after, powerLog: found)
                 }
             }
             return
         }
-        guard var session = SleepSession(before: sleep.battery, after: after, sleptAt: sleep.date,
-                                         wokeAt: wokeAt, pluggedInOnWaking: pluggedInOnWaking ?? false) else {
+        guard var session = SleepSession(before: sleep.battery, after: after, sleptAt: sleep.date, wokeAt: wokeAt,
+                                         pluggedInOnWaking: powerLog?.pluggedInOnWaking ?? false,
+                                         onBatteryThroughout: powerLog?.onBatteryThroughout ?? false) else {
             var detail = "power \(sleep.battery.isExternalPowerConnected)/\(after.isExternalPowerConnected), "
                 + "capacity \(sleep.battery.currentCapacity ?? -1)→\(after.currentCapacity ?? -1)"
-            if pluggedInOnWaking == false { detail += ", not plugged in just before waking" }
+            if let powerLog, after.isExternalPowerConnected, !powerLog.pluggedInOnWaking {
+                detail += ", not plugged in just before waking"
+            }
+            if let powerLog, SleepSession.rose(from: sleep.battery, to: after), !powerLog.onBatteryThroughout {
+                detail += ", not on battery all through"
+            }
             let slept = Self.describe(sleep.date, wokeAt)
             Self.log.notice("Sleep \(slept, privacy: .public) not measured: \(detail, privacy: .public)")
             return
