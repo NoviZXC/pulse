@@ -12,6 +12,10 @@ struct MacDetailView: View {
                              sleepSessions: history.sleepSessions,
                              powerMinutes: history.powerMinutes, sleepPeriods: history.sleepPeriods,
                              sleepBlockers: sleepBlockers.blockers)
+                // The full width of the column, not just the cards': macOS sizes the
+                // glass under the toolbar to the content, so narrower content left
+                // a hard-edged band floating in a wide window.
+                .frame(maxWidth: .infinity)
         }
         // Only checked while the page is open.
         .onAppear { sleepBlockers.start() }

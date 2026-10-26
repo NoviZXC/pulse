@@ -11,6 +11,8 @@ struct IOSDetailView: View {
             if let device = devices.device(udid: udid) {
                 IOSDetailContent(device: device,
                                  trend: history.trends[device.snapshot?.serialNumber ?? device.udid])
+                    // Full width, so the toolbar's glass spans the column (see MacDetailView).
+                    .frame(maxWidth: .infinity)
             } else {
                 Text("This device is no longer connected.")
                     .foregroundStyle(.secondary)
