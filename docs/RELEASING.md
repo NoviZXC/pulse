@@ -1,6 +1,6 @@
 # GitHub releases
 
-The public repository is [rdna897/citrus-battery](https://github.com/rdna897/citrus-battery).
+The public repository is [citrus-apps/citrus-battery](https://github.com/citrus-apps/citrus-battery).
 Distribution uses GitHub Releases with ad hoc signing (`codesign --sign -`).
 It needs no Apple Developer account, signing certificate, provisioning profile,
 or notarization credentials. Users approve the first launch as described in

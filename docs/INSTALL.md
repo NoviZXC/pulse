@@ -1,6 +1,6 @@
 # Install Citrus Battery
 
-Open the [latest GitHub release](https://github.com/rdna897/citrus-battery/releases/latest)
+Open the [latest GitHub release](https://github.com/citrus-apps/citrus-battery/releases/latest)
 and use the **Download the application** links. You only need one application ZIP:
 
 - **Apple Silicon (M1 or later):** the ZIP containing `arm64`.

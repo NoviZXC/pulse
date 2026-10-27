@@ -126,7 +126,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${VERSION}</string>
     <key>CitrusBuildNumber</key><string>${BUILD}</string>
-    <key>SUFeedURL</key><string>https://github.com/rdna897/citrus-battery/releases/latest/download/appcast-$(uname -m).xml</string>
+    <key>SUFeedURL</key><string>https://github.com/citrus-apps/citrus-battery/releases/latest/download/appcast-$(uname -m).xml</string>
     <key>SUPublicEDKey</key><string>$(cat assets/update-public-key.txt)</string>
     <key>SUVerifyUpdateBeforeExtraction</key><true/>
     <key>SURequireSignedFeed</key><true/>

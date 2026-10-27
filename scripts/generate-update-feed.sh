@@ -19,8 +19,8 @@ if [ -n "${SPARKLE_PRIVATE_KEY:-}" ]; then
     key_options=(--ed-key-file -)
 fi
 "$TOOLS/generate_appcast" "${key_options[@]}" \
-    --download-url-prefix "https://github.com/rdna897/citrus-battery/releases/download/v$VERSION/" \
-    --link "https://github.com/rdna897/citrus-battery/releases/tag/v$VERSION" \
+    --download-url-prefix "https://github.com/citrus-apps/citrus-battery/releases/download/v$VERSION/" \
+    --link "https://github.com/citrus-apps/citrus-battery/releases/tag/v$VERSION" \
     --maximum-deltas 0 -o "$WORK/appcast-$ARCH.xml" "$WORK" <<< "${SPARKLE_PRIVATE_KEY:-}"
 
 # generate_appcast can only warn about a mismatched key; reject missing archive
@@ -39,7 +39,7 @@ item = items[0]
 assert item.findtext('sparkle:version', namespaces=ns) == version
 enclosure = item.find('enclosure')
 assert enclosure is not None
-assert enclosure.get('url') == f'https://github.com/rdna897/citrus-battery/releases/download/v{version}/{archive}'
+assert enclosure.get('url') == f'https://github.com/citrus-apps/citrus-battery/releases/download/v{version}/{archive}'
 signature = enclosure.get('{%s}edSignature' % ns['sparkle'], '')
 assert len(base64.b64decode(signature, validate=True)) == 64, 'Missing update signature (check signing key)'
 assert int(enclosure.get('length', '0')) == (Path(feed).parent / archive).stat().st_size

@@ -23,7 +23,7 @@ is included.
 
 ## Download and install
 
-Open the [latest GitHub release](https://github.com/rdna897/citrus-battery/releases/latest)
+Open the [latest GitHub release](https://github.com/citrus-apps/citrus-battery/releases/latest)
 and use the **Download the application** links for **Apple Silicon (M1 or later)**
 or **Intel**. You only need one app ZIP; `-sources.zip` files and GitHub's
 **Source code** archives are for developers, and `.sha256` files are optional checksums.
