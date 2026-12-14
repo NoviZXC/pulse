@@ -98,6 +98,32 @@ public enum WakeLog {
     /// a line at a time: the log runs to several megabytes, so it is never held
     /// whole. Nil if it can't be read.
     public static func readParsed() -> (wakes: [DarkWake], since: Date?)? {
+        streamLog { parse(chunks: $0) }
+    }
+
+    /// The power log's lines from an hour before `start` on (it can be slightly out
+    /// of order), for `onBattery`: read as it streams in, keeping only that stretch.
+    /// Nil if it can't be read.
+    public static func read(from start: Date) -> String? {
+        streamLog { lines(from: start, in: $0) }
+    }
+
+    /// The lines of a log given in pieces of UTF-8 text split anywhere, from an hour
+    /// before `start` on.
+    static func lines<Chunks: Sequence<Data>>(from start: Date, in chunks: Chunks) -> String {
+        let earliest = start.addingTimeInterval(-3600)
+        var kept = ""
+        forEachLine(in: chunks) { line in
+            guard line.count > 26, let date = timestamp.date(from: String(line.prefix(25))),
+                  date >= earliest else { return }
+            kept += line
+            kept += "\n"
+        }
+        return kept
+    }
+
+    /// Runs `pmset -g log` and hands its output to `read` in pieces as it streams in.
+    private static func streamLog<Result>(_ read: (AnyIterator<Data>) -> Result) -> Result? {
         let pmset = Process()
         pmset.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
         pmset.arguments = ["-g", "log"]
@@ -108,7 +134,7 @@ public enum WakeLog {
         pmset.standardError = FileHandle.nullDevice
         guard (try? pmset.run()) != nil else { return nil }
         let handle = output.fileHandleForReading
-        let result = parse(chunks: AnyIterator {
+        let result = read(AnyIterator {
             guard let chunk = try? handle.read(upToCount: 64 * 1024), !chunk.isEmpty else { return nil }
             return chunk
         })
@@ -116,21 +142,26 @@ public enum WakeLog {
         return pmset.terminationStatus == 0 ? result : nil
     }
 
-    /// Parses the log from pieces of UTF-8 text split anywhere, a line at a time.
-    public static func parse<Chunks: Sequence<Data>>(chunks: Chunks) -> (wakes: [DarkWake], since: Date?) {
-        var parser = Parser()
+    /// Calls `body` with each non-empty line of UTF-8 text given in pieces split anywhere.
+    private static func forEachLine<Chunks: Sequence<Data>>(in chunks: Chunks, _ body: (Substring) -> Void) {
         var pending = Data()
         let newline = UInt8(ascii: "\n")
         for chunk in chunks {
             pending.append(chunk)
             var start = pending.startIndex
             while let end = pending[start...].firstIndex(of: newline) {
-                if end > start { parser.consume(String(decoding: pending[start..<end], as: UTF8.self)[...]) }
+                if end > start { body(String(decoding: pending[start..<end], as: UTF8.self)[...]) }
                 start = pending.index(after: end)
             }
             pending = Data(pending[start...])
         }
-        if !pending.isEmpty { parser.consume(String(decoding: pending, as: UTF8.self)[...]) }
+        if !pending.isEmpty { body(String(decoding: pending, as: UTF8.self)[...]) }
+    }
+
+    /// Parses the log from pieces of UTF-8 text split anywhere, a line at a time.
+    public static func parse<Chunks: Sequence<Data>>(chunks: Chunks) -> (wakes: [DarkWake], since: Date?) {
+        var parser = Parser()
+        forEachLine(in: chunks) { parser.consume($0) }
         return parser.result
     }
 

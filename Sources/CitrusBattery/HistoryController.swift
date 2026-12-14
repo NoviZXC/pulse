@@ -267,7 +267,7 @@ final class HistoryController: ObservableObject {
         if powerLog == nil, !sleep.battery.isExternalPowerConnected,
            after.isExternalPowerConnected || SleepSession.rose(from: sleep.battery, to: after) {
             Task.detached(priority: .utility) {
-                let log = WakeLog.read()
+                let log = WakeLog.read(from: min(sleep.date, wokeAt - SleepSession.pluggedInAllowance))
                 let found = (pluggedInOnWaking: log.map { WakeLog.onBattery($0, until: wokeAt) } ?? false,
                              onBatteryThroughout: log.map { WakeLog.onBattery($0, from: sleep.date, to: wokeAt) }
                                  ?? false)

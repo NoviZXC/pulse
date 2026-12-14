@@ -1543,6 +1543,24 @@ struct FakeSMC: SMCReading {
         #expect(!streamed.wakes.isEmpty)
     }
 
+    @Test(arguments: [1, 7, 100_000]) func keepsOnlyTheLogLinesAroundASleep(chunkSize: Int) {
+        let bytes = Data(Self.log.utf8)
+        let chunks = stride(from: 0, to: bytes.count, by: chunkSize).map {
+            bytes.subdata(in: $0..<min($0 + chunkSize, bytes.count))
+        }
+        let start = ISO8601DateFormatter().date(from: "2026-10-24T04:00:00Z")!  // 05:00 +0100
+        let kept = WakeLog.lines(from: start, in: chunks)
+        let lines = kept.split(separator: "\n")
+        // From an hour before: 04:02:13 +0100 on.
+        #expect(lines.first?.hasPrefix("2026-10-24 04:02:13 +0100") == true)
+        #expect(lines.last?.hasPrefix("2026-10-24 09:35:00 +0100") == true)
+        #expect(lines.count == 5)
+        // The power checks read the same from the kept lines as from the whole log.
+        let woke = ISO8601DateFormatter().date(from: "2026-10-24T08:35:00Z")!
+        #expect(WakeLog.onBattery(kept, from: start, to: woke) == WakeLog.onBattery(Self.log, from: start, to: woke))
+        #expect(WakeLog.onBattery(kept, until: woke) == WakeLog.onBattery(Self.log, until: woke))
+    }
+
     @Test func readsBriefWakesWithReasons() throws {
         let (wakes, since) = WakeLog.parse(Self.log)
         #expect(since == ISO8601DateFormatter().date(from: "2026-10-24T00:23:10Z"))
