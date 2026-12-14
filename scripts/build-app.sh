@@ -12,9 +12,15 @@ fi
 BUILD="${BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 APP="dist/Citrus Battery.app"
 
+# The app icon is rendered from assets/icon.svg with rsvg-convert. Without it
+# (Homebrew has no prebuilt librsvg for Intel Macs), the committed
+# assets/AppIcon.icns is used: render it again whenever the SVG changes.
 if ! command -v rsvg-convert >/dev/null 2>&1; then
-    echo "error: rsvg-convert is required to render the app icon; install it with: brew install librsvg" >&2
-    exit 1
+    if [ ! -f assets/AppIcon.icns ]; then
+        echo "error: rsvg-convert is required to render the app icon; install it with: brew install librsvg" >&2
+        exit 1
+    fi
+    echo "note: rsvg-convert not found; using the pre-rendered assets/AppIcon.icns" >&2
 fi
 
 # Libraries from scripts/build-dependencies.sh target macOS 13; Homebrew's
@@ -100,17 +106,22 @@ if [ "$LINKED_SDK" != "$BUILD_SDK" ]; then
     exit 1
 fi
 
-# Render the app icon with transparent corners at each required resolution.
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-ICONSET="$WORK/AppIcon.iconset"
-mkdir "$ICONSET"
-render() { rsvg-convert -w "$1" -h "$1" assets/icon.svg -o "$2"; }
-for size in 16 32 128 256 512; do
-    render "$size" "$ICONSET/icon_${size}x${size}.png"
-    render $((size * 2)) "$ICONSET/icon_${size}x${size}@2x.png"
-done
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+# Render the app icon with transparent corners at each required resolution,
+# or use the pre-rendered copy (see above).
+if command -v rsvg-convert >/dev/null 2>&1; then
+    WORK="$(mktemp -d)"
+    trap 'rm -rf "$WORK"' EXIT
+    ICONSET="$WORK/AppIcon.iconset"
+    mkdir "$ICONSET"
+    render() { rsvg-convert -w "$1" -h "$1" assets/icon.svg -o "$2"; }
+    for size in 16 32 128 256 512; do
+        render "$size" "$ICONSET/icon_${size}x${size}.png"
+        render $((size * 2)) "$ICONSET/icon_${size}x${size}@2x.png"
+    done
+    iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+else
+    cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

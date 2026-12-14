@@ -39,7 +39,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
       - name: Install build tools
-        run: brew install librsvg pkgconf
+        # Not librsvg: Homebrew has no prebuilt copy for Intel, and building it
+        # takes longer than the job may run. The app icon comes pre-rendered.
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: command -v pkg-config >/dev/null || brew install pkgconf
       - name: Cache libraries built for macOS 13
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

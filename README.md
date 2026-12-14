@@ -289,7 +289,8 @@ need coconutBattery Plus.
 ## Building
 
 Citrus Battery runs on macOS 13 or later. Building requires Swift 6 (Xcode or the
-Command Line Tools), Python 3, pkg-config, and librsvg to render the app icon:
+Command Line Tools), Python 3 and pkg-config. librsvg renders the app icon from
+`assets/icon.svg`; without it, the pre-rendered `assets/AppIcon.icns` is used:
 
 ```bash
 brew install pkgconf librsvg
