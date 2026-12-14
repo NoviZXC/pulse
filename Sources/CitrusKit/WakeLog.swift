@@ -240,14 +240,30 @@ public enum WakeLog {
         return false
     }
 
-    /// Whether the log shows the Mac on battery all through a sleep: some line
-    /// in it says so and none says it was on power. A battery can't charge then,
-    /// so a rise in the remaining charge is the gauge revising its estimate.
+    /// Whether the log shows the Mac on power at any time from `start` to `end`.
+    public static func onPower(_ log: String, from start: Date, to end: Date) -> Bool {
+        for line in log.split(separator: "\n", omittingEmptySubsequences: true).reversed() {
+            guard line.count > 26, let date = timestamp.date(from: String(line.prefix(25))) else { continue }
+            if date < start.addingTimeInterval(-3600) { break }
+            guard date >= start, date <= end, let using = line.range(of: "Using ") else { continue }
+            if line[using.upperBound...].range(of: "Batt", options: [.caseInsensitive, .anchored]) == nil {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Whether the log shows the Mac on battery all through a sleep: it reaches
+    /// back to the sleep's start (allowing a minute for the sleep's own entry), some
+    /// line says it was on battery and none says it was on power. A battery can't
+    /// charge then, so a rise in the remaining charge is the gauge revising its estimate.
     public static func onBattery(_ log: String, from sleptAt: Date, to wokeAt: Date) -> Bool {
         var onBattery = false
+        var reachesStart = false
         for line in log.split(separator: "\n", omittingEmptySubsequences: true).reversed() {
             guard line.count > 26, let date = timestamp.date(from: String(line.prefix(25))) else { continue }
             if date < sleptAt.addingTimeInterval(-3600) { break }
+            if date <= sleptAt.addingTimeInterval(60) { reachesStart = true }
             guard date >= sleptAt, date <= wokeAt, let using = line.range(of: "Using ") else { continue }
             let source = line[using.upperBound...]
             if source.range(of: "Batt", options: [.caseInsensitive, .anchored]) != nil {
@@ -256,7 +272,7 @@ public enum WakeLog {
                 return false
             }
         }
-        return onBattery
+        return onBattery && reachesStart
     }
 
     private static func darkWake(at date: Date, message: Substring,

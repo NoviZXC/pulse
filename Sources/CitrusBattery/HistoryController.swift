@@ -268,9 +268,16 @@ final class HistoryController: ObservableObject {
            after.isExternalPowerConnected || SleepSession.rose(from: sleep.battery, to: after) {
             Task.detached(priority: .utility) {
                 let log = WakeLog.read(from: min(sleep.date, wokeAt - SleepSession.pluggedInAllowance))
-                let found = (pluggedInOnWaking: log.map { WakeLog.onBattery($0, until: wokeAt) } ?? false,
-                             onBatteryThroughout: log.map { WakeLog.onBattery($0, from: sleep.date, to: wokeAt) }
-                                 ?? false)
+                // Plugged in just before waking, and not on power earlier in the sleep.
+                let plugged = log.map {
+                    WakeLog.onBattery($0, until: wokeAt)
+                        && !WakeLog.onPower($0, from: sleep.date, to: wokeAt - SleepSession.pluggedInAllowance)
+                } ?? false
+                // Through to the reading, which can come minutes after waking.
+                let throughout = log.map {
+                    WakeLog.onBattery($0, from: sleep.date, to: max(wokeAt, after.date))
+                } ?? false
+                let found = (pluggedInOnWaking: plugged, onBatteryThroughout: throughout)
                 await MainActor.run { [weak self] in
                     guard let self, !self.isTerminating else { return }
                     self.finishMeasurement(sleep: sleep, wokeAt: wokeAt, after: after, powerLog: found)

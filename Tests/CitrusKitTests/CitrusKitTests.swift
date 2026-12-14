@@ -1614,6 +1614,28 @@ struct FakeSMC: SMCReading {
         // Nothing logged then.
         #expect(!WakeLog.onBattery(log, from: date("2026-10-26T16:00:00Z"), to: date("2026-10-26T17:00:00Z")))
         #expect(!WakeLog.onBattery("", from: date("2026-10-26T15:37:12Z"), to: date("2026-10-26T21:22:08Z")))
+        // A log that starts after the sleep did can't rule out charging before it.
+        let lastLine = String(log.split(separator: "\n").last!)
+        #expect(!WakeLog.onBattery(lastLine, from: date("2026-10-26T18:05:00Z"), to: date("2026-10-26T21:22:08Z")))
+    }
+
+    @Test func tellsWhetherTheMacWasOnPowerDuringASleep() {
+        let log = """
+        2026-10-26 01:00:00 +0000 Sleep               \tEntering Sleep state due to 'Idle Sleep' Using Batt (Charge:60%) 30 secs
+        2026-10-26 03:00:00 +0000 DarkWake            \tDarkWake from Deep Idle [CDNP] : due to USB-C_plug Using BATT (Charge:58%) 0 secs
+        2026-10-26 03:00:00 +0000 Assertions          \tSummary- [System: PrevIdle] Using AC(Charge: 58)
+        2026-10-26 04:00:00 +0000 DarkWake            \tDarkWake from Deep Idle [CDNP] : due to USB-C_unplug Using BATT (Charge:70%) 0 secs
+        2026-10-26 08:00:00 +0000 DarkWake            \tDarkWake from Deep Idle [CDNP] : due to USB-C_plug Using BATT (Charge:66%) 0 secs
+        2026-10-26 08:00:00 +0000 Wake                \tDarkWake to FullWake from Deep Idle [CDNVAP] : due to Notification Using AC (Charge:66%)
+        """
+        let date = { ISO8601DateFormatter().date(from: $0)! }
+        let slept = date("2026-10-26T00:59:55Z"), woke = date("2026-10-26T08:00:01Z")
+        // Plugged in just before waking, but charging at 3:00 as well.
+        #expect(WakeLog.onBattery(log, until: woke))
+        #expect(WakeLog.onPower(log, from: slept, to: woke - SleepSession.pluggedInAllowance))
+        // Only the plug-in that woke it.
+        #expect(!WakeLog.onPower(log, from: date("2026-10-26T04:30:00Z"), to: woke - SleepSession.pluggedInAllowance))
+        #expect(!WakeLog.onPower("", from: slept, to: woke))
     }
 
     @Test func readsAppsAndPushesFromTheSystemLog() throws {
