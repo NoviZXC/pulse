@@ -383,6 +383,7 @@ struct MenuBarPanel: View {
     @EnvironmentObject private var iosDevices: IOSDeviceMonitor
     @EnvironmentObject private var updater: AppUpdater
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
     @AppStorage(PreferenceKey.showDevicesInMenuBar) private var showDevices = true
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
@@ -525,9 +526,16 @@ struct MenuBarPanel: View {
         return (battery.chargeFraction(style: .apple) ?? 1) < 0.995
     }
 
-    /// The menu bar panel sits at pop-up-menu level; close it once an action is chosen.
+    /// Closes the panel once an action is chosen. Closing its window directly would
+    /// leave the status item highlighted and the menu bar extra thinking the panel is
+    /// still open, so the next click on the icon would do nothing.
     private func closePanel() {
-        NSApp.windows.filter { $0.level == .popUpMenu && $0.isVisible }.forEach { $0.close() }
+        dismiss()
+        // In case dismiss doesn't reach the menu bar extra on this macOS version: the
+        // panel sits at pop-up-menu level.
+        DispatchQueue.main.async {
+            NSApp.windows.filter { $0.level == .popUpMenu && $0.isVisible }.forEach { $0.close() }
+        }
     }
 
     private func show(_ item: SidebarItem) {
