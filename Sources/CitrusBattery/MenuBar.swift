@@ -530,11 +530,13 @@ struct MenuBarPanel: View {
     /// leave the status item highlighted and the menu bar extra thinking the panel is
     /// still open, so the next click on the icon would do nothing.
     private func closePanel() {
+        // The panel sits at pop-up-menu level. Noted before dismissing so the fallback
+        // below closes only it, not a pop-up the chosen action opens.
+        let panels = NSApp.windows.filter { $0.level == .popUpMenu && $0.isVisible }
         dismiss()
-        // In case dismiss doesn't reach the menu bar extra on this macOS version: the
-        // panel sits at pop-up-menu level.
+        // In case dismiss doesn't reach the menu bar extra on this macOS version.
         DispatchQueue.main.async {
-            NSApp.windows.filter { $0.level == .popUpMenu && $0.isVisible }.forEach { $0.close() }
+            panels.filter(\.isVisible).forEach { $0.close() }
         }
     }
 
