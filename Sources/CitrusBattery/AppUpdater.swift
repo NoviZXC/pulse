@@ -67,7 +67,7 @@ final class AppUpdater: ObservableObject {
         do {
             try updater.start()
         } catch {
-            NSLog("Citrus Battery couldn't start the updater: %@", error.localizedDescription)
+            NSLog("Pulse couldn't start the updater: %@", error.localizedDescription)
             status = .couldNotStart
         }
     }
@@ -131,7 +131,7 @@ private final class UserDriver: SPUStandardUserDriver {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let alert = NSAlert()
         alert.messageText = "You're up to date"
-        alert.informativeText = "Citrus Battery \(version) is the latest version."
+        alert.informativeText = "Pulse \(version) is the latest version."
         alert.addButton(withTitle: "OK")
         alert.runModal()
         acknowledgement()
@@ -142,7 +142,9 @@ struct CheckForUpdatesButton: View {
     @ObservedObject var updater: AppUpdater
 
     var body: some View {
-        Button("Check for Updates…", action: updater.checkForUpdates)
-            .disabled(!updater.canCheckForUpdates)
+        if updater.isPackaged {
+            Button("Check for Updates…", action: updater.checkForUpdates)
+                .disabled(!updater.canCheckForUpdates)
+        }
     }
 }

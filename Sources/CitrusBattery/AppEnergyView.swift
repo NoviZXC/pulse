@@ -63,7 +63,7 @@ struct AppEnergyCard: View {
                 .controlSize(.small)
                 let ranked = rankedApps
                 if ranked.isEmpty {
-                    Text(since == nil ? "Citrus Battery starts measuring now; check back in a few minutes."
+                    Text(since == nil ? "Pulse starts measuring now; check back in a few minutes."
                         : batteryOnly ? "No energy used on battery in this period." : "Nothing measured in this period.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

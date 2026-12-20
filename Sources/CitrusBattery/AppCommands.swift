@@ -13,7 +13,7 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About Citrus Battery") { AboutCitrusBattery.show() }
+            Button("About Pulse") { AboutCitrusBattery.show() }
             CheckForUpdatesButton(updater: updater)
         }
         CommandGroup(replacing: .appSettings) {
@@ -97,7 +97,7 @@ enum AboutCitrusBattery {
     }
 }
 
-/// citrusbattery://mac, //history, //sleep, //settings, //device/<udid>, //advanced[/<udid>], //lifetime[/<udid>]
+/// pulse://mac, //history, //sleep, //settings, //device/<udid>, //advanced[/<udid>], //lifetime[/<udid>]
 enum CitrusURL {
     enum Route: Equatable {
         case select(SidebarItem)
@@ -106,12 +106,13 @@ enum CitrusURL {
     }
 
     static func route(_ url: URL) -> Route? {
-        guard url.scheme?.lowercased() == "citrusbattery" else { return nil }
+        guard url.scheme?.lowercased() == "pulse" else { return nil }
         let id = url.pathComponents.dropFirst().first
         switch url.host?.lowercased() {
         case "mac", nil: return .select(.thisMac)
         case "history": return .select(.history)
         case "sleep": return .select(.sleep)
+        case "processes": return .select(.processes)
         case "settings": return .select(.settings)
         case "device": return id.map { .select(.device($0)) }
         case "advanced": return .advanced(id ?? AdvancedTarget.mac)

@@ -34,11 +34,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     FileHandle.standardError.write(Data("No visible application window after launch\n".utf8))
                     exit(1)
                 }
-                guard self.updater.isAvailable, self.updater.canCheckForUpdates else {
-                    FileHandle.standardError.write(Data("Updater did not start correctly\n".utf8))
-                    exit(1)
+                // Pulse ships without an update feed, so there's no updater to check;
+                // when one is configured, it must start.
+                if self.updater.isPackaged {
+                    guard self.updater.isAvailable, self.updater.canCheckForUpdates else {
+                        FileHandle.standardError.write(Data("Updater did not start correctly\n".utf8))
+                        exit(1)
+                    }
+                    print("Citrus updater startup check passed")
                 }
-                print("Citrus updater startup check passed")
                 print("Citrus GUI launch check passed")
                 NSApp.terminate(nil)
             }

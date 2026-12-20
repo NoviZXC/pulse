@@ -5,6 +5,7 @@ enum SidebarItem: Hashable {
     case device(String)
     case history
     case sleep
+    case processes
     case settings
 }
 
@@ -59,6 +60,8 @@ struct ContentView: View {
                         .tag(SidebarItem.history)
                     Label("Sleep", systemImage: "moon.zzz")
                         .tag(SidebarItem.sleep)
+                    Label("Processes", systemImage: "cpu")
+                        .tag(SidebarItem.processes)
                 }
             }
             .focused($focusedList, equals: .pages)
@@ -85,6 +88,8 @@ struct ContentView: View {
                 HistoryView()
             case .sleep:
                 SleepView()
+            case .processes:
+                ProcessesView()
             case .settings:
                 SettingsView()
             }

@@ -4,9 +4,10 @@ import SwiftUI
 
 extension BatteryMonitor {
     /// Values for the menu bar text, using the user's display preferences.
-    func menuBarValues(temperatureUnit: TemperatureUnit, capacityStyle: CapacityStyle) -> MenuBarValues {
+    func menuBarValues(temperatureUnit: TemperatureUnit, capacityStyle: CapacityStyle,
+                       relativeToLimit: Bool = false) -> MenuBarValues {
         MenuBarValues(
-            chargeFraction: battery?.chargeFraction(style: capacityStyle),
+            chargeFraction: menuBarChargeFraction(style: capacityStyle, relativeToLimit: relativeToLimit),
             cycleCount: battery?.cycleCount,
             temperatureText: battery?.temperatureCelsius.map(temperatureUnit.format(celsius:)),
             healthFraction: battery?.healthFraction,
@@ -19,6 +20,14 @@ extension BatteryMonitor {
             batteryWatts: battery?.batteryPowerWatts,
             chargerWatts: battery?.adapter?.watts
         )
+    }
+
+    /// The charge the menu bar shows: as a share of the charge limit when the
+    /// user chose that, so a battery full at its 80% limit reads 100%.
+    func menuBarChargeFraction(style: CapacityStyle, relativeToLimit: Bool) -> Double? {
+        guard let fraction = battery?.chargeFraction(style: style) else { return nil }
+        guard relativeToLimit, let chargeLimit else { return fraction }
+        return chargeLimit.fractionOfLimit(fraction)
     }
 }
 
@@ -34,6 +43,7 @@ struct MenuBarLabel: View {
     @AppStorage(PreferenceKey.batteryColouring) private var colouring = BatteryColouring.macOS
     @AppStorage(PreferenceKey.leafUsesColour) private var leafUsesColour = false
     @AppStorage(PreferenceKey.leafColour) private var leafColour = StoredColour.defaultLeaf
+    @AppStorage(PreferenceKey.chargeRelativeToLimit) private var relativeToLimit = false
 
     /// In the menu bar the label follows the menu bar's appearance; elsewhere
     /// (the Settings preview) the app's.
@@ -46,7 +56,8 @@ struct MenuBarLabel: View {
         // image keeps its colours, so the rest is drawn in the menu bar's own ink.
         let style = self.style
         let text = MenuBarFormatter.render(
-            format, values: monitor.menuBarValues(temperatureUnit: temperatureUnit, capacityStyle: capacityStyle))
+            format, values: monitor.menuBarValues(temperatureUnit: temperatureUnit, capacityStyle: capacityStyle,
+                                                  relativeToLimit: relativeToLimit))
         let coloured = style.fill != .none || (style.showsLeaf && leafUsesColour)
         let ink = coloured ? MenuBarInk.current(inMenuBar: inMenuBar) : nil
         // The battery is read every few seconds but what's shown changes far less
@@ -55,13 +66,18 @@ struct MenuBarLabel: View {
         let key = MenuBarImageCache.Key(
             text: text, symbolPosition: symbolPosition, percentInIcon: percentInIcon, style: style,
             leafColour: style.showsLeaf && leafUsesColour ? leafColour : nil, ink: ink?.description,
-            level: battery.map { Int((($0.chargeFraction(style: .apple) ?? 0) * 1000).rounded()) },
+            level: battery.map { _ in Int(((iconLevel ?? 0) * 1000).rounded()) },
             charging: battery?.isCharging ?? false, pluggedIn: battery?.isExternalPowerConnected ?? false,
-            fallbackSymbol: SystemBatteryIcon.isAvailable ? nil : Self.symbolName(for: battery),
+            fallbackSymbol: SystemBatteryIcon.isAvailable ? nil : Self.symbolName(for: battery, level: iconLevel),
             scale: NSScreen.main?.backingScaleFactor ?? 2)
         Image(nsImage: MenuBarImageCache.image(for: key) {
             Self.render(content(style, text: text, ink: ink), template: !coloured)
         })
+    }
+
+    /// The icon's fill, following the charge-limit setting like the text.
+    private var iconLevel: Double? {
+        monitor.menuBarChargeFraction(style: .apple, relativeToLimit: relativeToLimit)
     }
 
     private var style: MenuBarIconStyle {
@@ -81,7 +97,7 @@ struct MenuBarLabel: View {
             ? StoredColour.color(leafColour) : ink.map(Color.init(nsColor:)) ?? .black
         let iconGroup = HStack(spacing: 2) {
             if showsIcon {
-                let icon = Self.icon(for: monitor.battery, showingPercentage: percentInIcon,
+                let icon = Self.icon(for: monitor.battery, level: iconLevel, showingPercentage: percentInIcon,
                                      colour: ink == nil ? .none : style.fill, ink: ink)
                 if leafOnIcon {
                     Self.withLeaf(icon, leafStyle: leafStyle)
@@ -175,21 +191,22 @@ struct MenuBarLabel: View {
     /// nearest SF Symbol where the system's renderer isn't available.
     /// With `showingPercentage`, the charge is written inside it, as macOS can.
     /// With `ink`, everything but a coloured fill is drawn in it rather than as a template.
-    static func icon(for battery: MacBatterySnapshot?, showingPercentage: Bool = false,
+    /// `level` overrides the battery's own charge (see `menuBarChargeFraction`).
+    static func icon(for battery: MacBatterySnapshot?, level: Double? = nil, showingPercentage: Bool = false,
                      colour: SystemBatteryIcon.Colour = .none, ink: NSColor? = nil) -> Image {
         if let battery, let image = SystemBatteryIcon.image(
-            level: battery.chargeFraction(style: .apple) ?? 0, charging: battery.isCharging,
+            level: level ?? battery.chargeFraction(style: .apple) ?? 0, charging: battery.isCharging,
             pluggedIn: battery.isExternalPowerConnected, showingPercentage: showingPercentage,
             colour: colour, ink: ink) {
             return Image(nsImage: image)
         }
-        return Image(systemName: symbolName(for: battery))
+        return Image(systemName: symbolName(for: battery, level: level))
     }
 
-    static func symbolName(for battery: MacBatterySnapshot?) -> String {
+    static func symbolName(for battery: MacBatterySnapshot?, level: Double? = nil) -> String {
         guard let battery else { return "powerplug" }
         if battery.isCharging { return "battery.100percent.bolt" }
-        switch battery.chargeFraction(style: .apple) ?? 0 {
+        switch level ?? battery.chargeFraction(style: .apple) ?? 0 {
         case 0.88...: return "battery.100percent"
         case 0.63..<0.88: return "battery.75percent"
         case 0.38..<0.63: return "battery.50percent"
@@ -448,7 +465,7 @@ struct MenuBarPanel: View {
             }
 
             MenuSeparator()
-            PanelButton("Open Citrus Battery") { show(.thisMac) }
+            PanelButton("Open Pulse") { show(.thisMac) }
             PanelButton("History…") { show(.history) }
             MenuSeparator()
             PanelButton("Battery Settings…") {
@@ -456,13 +473,15 @@ struct MenuBarPanel: View {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
             }
             PanelButton("Settings…") { show(.settings) }
-            PanelButton("Check for Updates…") {
-                closePanel()
-                updater.checkForUpdates()
+            if updater.isPackaged {
+                PanelButton("Check for Updates…") {
+                    closePanel()
+                    updater.checkForUpdates()
+                }
+                .disabled(!updater.canCheckForUpdates)
             }
-            .disabled(!updater.canCheckForUpdates)
             MenuSeparator()
-            PanelButton("Quit Citrus Battery") { NSApp.terminate(nil) }
+            PanelButton("Quit Pulse") { NSApp.terminate(nil) }
         }
         .font(.system(size: 13))
         .padding(.horizontal, 6)

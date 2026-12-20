@@ -87,7 +87,7 @@ final class Notifier: NSObject, ObservableObject {
             let allowed = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
             self?.refreshAuthorization()
             guard allowed else { return }
-            self?.post(title: "Citrus Battery", body: "This is how Citrus Battery will notify you.")
+            self?.post(title: "Pulse", body: "This is how Pulse will notify you.")
         }
     }
 

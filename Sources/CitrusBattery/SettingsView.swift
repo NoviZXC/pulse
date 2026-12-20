@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The sections of the Settings page.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, battery, menuBar, notifications, history, updates
+    case general, battery, menuBar, notifications, processes, history, updates
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .battery: "Battery"
         case .menuBar: "Menu Bar"
         case .notifications: "Notifications"
+        case .processes: "Processes"
         case .history: "History"
         case .updates: "Updates"
         }
@@ -27,7 +28,8 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Section", selection: $navigator.settingsSection) {
-                ForEach(SettingsSection.allCases) { Text($0.title).tag($0) }
+                // Pulse doesn't update itself (see scripts/build-app.sh).
+                ForEach(SettingsSection.allCases.filter { $0 != .updates }) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -51,6 +53,7 @@ struct SettingsView: View {
         case .battery: BatterySettings()
         case .menuBar: MenuBarSettings()
         case .notifications: NotificationSettings()
+        case .processes: ProcessSettings()
         case .history: HistorySettings()
         case .updates: UpdateSettings()
         }
@@ -69,7 +72,7 @@ private struct GeneralSettings: View {
                     }
                 }
             } footer: {
-                SettingsNote("Used everywhere Citrus Battery shows a temperature.")
+                SettingsNote("Used everywhere Pulse shows a temperature.")
             }
         }
     }
@@ -122,6 +125,7 @@ private struct MenuBarSettings: View {
     @AppStorage(PreferenceKey.showDevicesInMenuBar) private var showDevices = true
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
+    @AppStorage(PreferenceKey.chargeRelativeToLimit) private var relativeToLimit = false
     @ViewState private var openAtLogin = LaunchAtLogin.isEnabled
     @ViewState private var loginError: String?
     /// The side to restore when the icon is turned back on.
@@ -130,16 +134,16 @@ private struct MenuBarSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Show Citrus Battery in the menu bar", isOn: $showInMenuBar)
+                Toggle("Show Pulse in the menu bar", isOn: $showInMenuBar)
                 Toggle("Show Dock icon", isOn: $showDockIcon)
                     .disabled(!showInMenuBar)
-                    .help("Hide the Dock icon to run Citrus Battery from the menu bar only.")
+                    .help("Hide the Dock icon to run Pulse from the menu bar only.")
                 Toggle("Open at login", isOn: $openAtLogin)
                     .onChange(of: openAtLogin) { enabled in
                         do {
                             try LaunchAtLogin.set(enabled)
                             loginError = LaunchAtLogin.needsApproval
-                                ? "Allow Citrus Battery in System Settings → General → Login Items." : nil
+                                ? "Allow Pulse in System Settings → General → Login Items." : nil
                         } catch {
                             loginError = "Couldn't change the login item: \(error.localizedDescription)"
                         }
@@ -147,7 +151,7 @@ private struct MenuBarSettings: View {
                 if openAtLogin {
                     Toggle(showInMenuBar ? "Start in the menu bar, without opening the window"
                                          : "Start with the window minimised", isOn: $startHiddenAtLogin)
-                        .help("Applies when Citrus Battery opens at login, such as after a restart.")
+                        .help("Applies when Pulse opens at login, such as after a restart.")
                 }
             } footer: {
                 if let loginError {
@@ -248,11 +252,20 @@ private struct MenuBarSettings: View {
                     }
                     .help("Off, the leaf matches the menu bar's text.")
                 }
+                Toggle("Show charge relative to the charge limit", isOn: $relativeToLimit)
+                    .help("With an 80% limit, a battery charged to the limit shows 100% and one at 40% shows 50%.")
             } header: {
                 Text("Battery icon")
             } footer: {
-                if shownTokens.isEmpty {
-                    SettingsNote("The icon always shows while there's no menu bar text.")
+                VStack(alignment: .leading, spacing: 4) {
+                    if shownTokens.isEmpty {
+                        SettingsNote("The icon always shows while there's no menu bar text.")
+                    }
+                    if relativeToLimit {
+                        SettingsNote(monitor.chargeLimit?.fixedLimitPercent.map {
+                            "Charge limit: \($0)%. Applies to the menu bar text and icon; the panel and window show the battery's real charge."
+                        } ?? "No charge limit is set, so the real charge is shown.")
+                    }
                 }
             }
 
@@ -312,8 +325,8 @@ private struct NotificationSettings: View {
             if !notifier.isAvailable || notifier.authorization == .denied {
                 Section {
                     Text(notifier.isAvailable
-                         ? "Notifications are turned off for Citrus Battery in System Settings."
-                         : "Notifications need Citrus Battery to run as an app (build it with scripts/build-app.sh).")
+                         ? "Notifications are turned off for Pulse in System Settings."
+                         : "Notifications need Pulse to run as an app (build it with scripts/build-app.sh).")
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -434,7 +447,7 @@ private struct UpdateSettings: View {
                 // with no windows until there's an update to look at.
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Citrus Battery \(version)")
+                        Text("Pulse \(version)")
                         statusLine
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -463,7 +476,7 @@ private struct UpdateSettings: View {
                     set: { enabled in updater.setAutomaticallyDownloadsUpdates(enabled) }))
                     .disabled(!updater.automaticallyChecksForUpdates)
             } footer: {
-                SettingsNote("Checks GitHub once a day. Automatic updates install when you quit Citrus Battery.")
+                SettingsNote("Checks GitHub once a day. Automatic updates install when you quit Pulse.")
             }
             .disabled(!updater.isAvailable)
         }

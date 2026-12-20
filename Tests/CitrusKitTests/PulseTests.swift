@@ -1,0 +1,265 @@
+import Foundation
+import Testing
+@testable import CitrusKit
+
+/// Tests for what Pulse adds to Citrus Battery.
+@Suite struct ChargeRelativeToLimitTests {
+    @Test func scalesToTheMacOSLimit() {
+        let status = ChargeLimitStatus(macOSLimitPercent: 80)
+        #expect(status.fractionOfLimit(0.80) == 1)
+        #expect(status.fractionOfLimit(0.40) == 0.5)
+        #expect(status.fractionOfLimit(0) == 0)
+    }
+
+    @Test func calibrationChargeAboveTheLimitStaysAtFull() {
+        #expect(ChargeLimitStatus(macOSLimitPercent: 80).fractionOfLimit(1.0) == 1)
+    }
+
+    @Test func noFixedLimitLeavesTheChargeAlone() {
+        #expect(ChargeLimitStatus().fractionOfLimit(0.8) == 0.8)
+        // Optimized Charging's hold is temporary.
+        #expect(ChargeLimitStatus(optimizedChargingEnabled: true, optimizedChargingEngaged: true)
+            .fractionOfLimit(0.8) == 0.8)
+        // 100 means no limit; implausibly low limits aren't trusted.
+        #expect(ChargeLimitStatus(smcChargeLevelLimit: 100).fractionOfLimit(0.8) == 0.8)
+        #expect(ChargeLimitStatus(macOSLimitPercent: 20).fractionOfLimit(0.1) == 0.1)
+    }
+
+    @Test func intelSMCLimitCounts() {
+        #expect(ChargeLimitStatus(smcChargeLevelLimit: 60).fractionOfLimit(0.6) == 1)
+    }
+}
+
+@Suite struct ProcessRuleEngineTests {
+    let start = Date(timeIntervalSince1970: 1_000_000)
+    let app = "/Applications/Busy.app"
+
+    /// Feeds 10-second readings of `cores` (and `watts`) for `seconds`, returning all events.
+    func run(_ engine: inout ProcessRuleEngine, cores: Double, watts: Double = 0, seconds: Int,
+             from offset: Int = 0, onBattery: Bool = false, app: String? = nil) -> [ProcessEvent] {
+        var events: [ProcessEvent] = []
+        for second in stride(from: offset + 10, through: offset + seconds, by: 10) {
+            let usage = [app ?? self.app: AppUsage(joules: watts * 10, cpuSeconds: cores * 10)]
+            events += engine.observe(usage, interval: 10, at: start.addingTimeInterval(TimeInterval(second)),
+                                     onBattery: onBattery)
+        }
+        return events
+    }
+
+    @Test func oneFullCoreForFiveMinutesFlagsOnce() {
+        var engine = ProcessRuleEngine()
+        let early = run(&engine, cores: 1.2, seconds: 280)
+        #expect(early.filter { $0.kind == .sustainedCPU }.isEmpty)   // window not yet covered
+        let events = run(&engine, cores: 1.2, seconds: 600, from: 280)
+        let cpu = events.filter { $0.kind == .sustainedCPU }
+        #expect(cpu.count == 1)
+        #expect(abs((cpu.first?.value ?? 0) - 1.2) < 0.01)
+    }
+
+    @Test func aVideoCallBelowOneCoreIsNotFlagged() {
+        var engine = ProcessRuleEngine()
+        #expect(run(&engine, cores: 0.4, seconds: 1200).isEmpty)
+    }
+
+    @Test func flagsAgainAfterFallingBelowTheThreshold() {
+        var engine = ProcessRuleEngine()
+        var events = run(&engine, cores: 1.5, seconds: 400)
+        events += run(&engine, cores: 0.1, seconds: 400, from: 400)
+        events += run(&engine, cores: 1.5, seconds: 400, from: 800)
+        #expect(events.filter { $0.kind == .sustainedCPU }.count == 2)
+    }
+
+    @Test func spikesAreRecordedAtMostOncePerFiveMinutes() {
+        var engine = ProcessRuleEngine()
+        var events = run(&engine, cores: 3, seconds: 30)
+        events += run(&engine, cores: 0, seconds: 30, from: 30, app: "/other")
+        events += run(&engine, cores: 3, seconds: 10, from: 60)     // within the cooldown
+        events += run(&engine, cores: 3, seconds: 10, from: 400)    // after it
+        let spikes = events.filter { $0.kind == .spike }
+        #expect(spikes.count == 2)
+        #expect(!ProcessEvent.Kind.spike.notifies)
+    }
+
+    @Test func stillBusyAfterSleepIsNotFlaggedAgain() {
+        var engine = ProcessRuleEngine()
+        var events = run(&engine, cores: 1.5, seconds: 400)
+        _ = engine.observe([app: AppUsage(cpuSeconds: 1)], interval: 3600, at: start.addingTimeInterval(4000),
+                           onBattery: false)
+        events += run(&engine, cores: 1.5, seconds: 400, from: 4000)
+        #expect(events.filter { $0.kind == .sustainedCPU }.count == 1)
+    }
+
+    @Test func batteryEnergyNeedsTheWholeWindowOnBattery() {
+        var engine = ProcessRuleEngine()
+        #expect(run(&engine, cores: 0.2, watts: 4, seconds: 1200, onBattery: false)
+            .filter { $0.kind == .batteryEnergy }.isEmpty)
+        var onBattery = ProcessRuleEngine()
+        let events = run(&onBattery, cores: 0.2, watts: 4, seconds: 1000, onBattery: true)
+        #expect(events.filter { $0.kind == .batteryEnergy }.count == 1)
+    }
+
+    @Test func aGapStartsTheWindowsOver() {
+        var engine = ProcessRuleEngine()
+        _ = run(&engine, cores: 1.5, seconds: 200)
+        // The Mac slept: the next reading covers far more than 10 seconds.
+        _ = engine.observe([app: AppUsage(cpuSeconds: 1)], interval: 600, at: start.addingTimeInterval(800),
+                           onBattery: false)
+        let events = run(&engine, cores: 1.5, seconds: 200, from: 800)
+        #expect(events.filter { $0.kind == .sustainedCPU }.isEmpty)
+    }
+
+    @Test func sleepBlockerReportedOnceAfterThreshold() {
+        var engine = ProcessRuleEngine()
+        let blocker = SleepBlocker(owner: "/usr/bin/caffeinate", since: start)
+        let before = engine.observe([:], interval: 10, at: start.addingTimeInterval(29 * 60), onBattery: false,
+                                    blockers: [blocker])
+        let after = engine.observe([:], interval: 10, at: start.addingTimeInterval(31 * 60), onBattery: false,
+                                   blockers: [blocker])
+        // Its oldest assertion ends but a newer, also long, one remains: still the same episode.
+        let newer = SleepBlocker(owner: "/usr/bin/caffeinate", since: start.addingTimeInterval(60))
+        let again = engine.observe([:], interval: 10, at: start.addingTimeInterval(45 * 60), onBattery: false,
+                                   blockers: [newer])
+        #expect(before.isEmpty)
+        #expect(after.map(\.kind) == [.sleepBlock])
+        #expect(again.isEmpty)
+        #expect(engine.reportedBlockers == ["/usr/bin/caffeinate"])
+    }
+
+    @Test func blockerReportedBeforeQuittingIsNotReportedOnLaunch() {
+        var engine = ProcessRuleEngine(reportedBlockers: ["/Applications/Vorssaint.app"])
+        let events = engine.observe([:], interval: 10, at: start.addingTimeInterval(3 * 3600), onBattery: false,
+                                    blockers: [SleepBlocker(owner: "/Applications/Vorssaint.app", since: start)])
+        #expect(events.isEmpty)
+    }
+
+    @Test func keepingOnlyTheDisplayOnIsNotABlocker() {
+        var engine = ProcessRuleEngine()
+        let video = SleepBlocker(owner: "/Applications/Safari.app", keepsDisplayOn: true, since: start)
+        #expect(engine.observe([:], interval: 10, at: start.addingTimeInterval(3600), onBattery: false,
+                               blockers: [video]).isEmpty)
+    }
+}
+
+@Suite struct NotificationThrottleTests {
+    let date = Date(timeIntervalSince1970: 1_000_000)
+
+    @Test func atMostOncePerAppPerHour() {
+        var throttle = NotificationThrottle()
+        let event = ProcessEvent(date: date, app: "/a", kind: .sustainedCPU, value: 2)
+        let first = throttle.shouldNotify(event, ignored: [])
+        var later = event
+        later.date = date.addingTimeInterval(1800)
+        later.kind = .batteryEnergy
+        let withinTheHour = throttle.shouldNotify(later, ignored: [])
+        later.date = date.addingTimeInterval(3601)
+        let afterTheHour = throttle.shouldNotify(later, ignored: [])
+        #expect(first)
+        #expect(!withinTheHour)
+        #expect(afterTheHour)
+    }
+
+    @Test func ignoredAppsAndRecordOnlyKindsStayQuiet() {
+        var throttle = NotificationThrottle()
+        let ignored = throttle.shouldNotify(ProcessEvent(date: date, app: "/a", kind: .sustainedCPU, value: 2),
+                                            ignored: ["/a"])
+        let spike = throttle.shouldNotify(ProcessEvent(date: date, app: "/b", kind: .spike, value: 3), ignored: [])
+        let report = throttle.shouldNotify(ProcessEvent(date: date, app: "/c", kind: .systemReport, value: 1),
+                                           ignored: [])
+        #expect(!ignored)
+        #expect(!spike)
+        #expect(!report)
+    }
+}
+
+@Suite struct CPUResourceReportTests {
+    static let sample = """
+        Date/Time:        2026-12-19 19:32:21.819 -0500
+        End time:         2026-12-19 19:34:03.207 -0500
+        Command:          siriactionsd
+        Path:             /System/Library/PrivateFrameworks/VoiceShortcuts.framework/Versions/A/Support/siriactionsd
+        Event:            cpu usage
+        Action taken:     none
+        CPU:              90 seconds cpu time over 101 seconds (89% cpu average), exceeding limit of 50% cpu over 180 seconds
+        """
+
+    @Test func readsPathDateAndAverage() throws {
+        let event = try #require(CPUResourceReport.parse(Self.sample))
+        #expect(event.app.hasSuffix("/siriactionsd"))
+        #expect(event.kind == .systemReport)
+        #expect(abs(event.value - 0.89) < 0.001)
+        #expect(event.date == Date(timeIntervalSince1970: 1_797_726_741.819))
+    }
+
+    @Test func extensionsCountAsTheirApp() throws {
+        let widget = Self.sample.replacingOccurrences(
+            of: "/System/Library/PrivateFrameworks/VoiceShortcuts.framework/Versions/A/Support/siriactionsd",
+            with: "/Applications/Claude Duet.app/Contents/PlugIns/Widget.appex/Contents/MacOS/Widget")
+        #expect(try #require(CPUResourceReport.parse(widget)).app == "/Applications/Claude Duet.app")
+    }
+
+    @Test func ignoresOtherReports() {
+        #expect(CPUResourceReport.parse(Self.sample.replacingOccurrences(of: "cpu usage", with: "disk writes")) == nil)
+        #expect(CPUResourceReport.parse("not a report") == nil)
+    }
+}
+
+@Suite struct ProcessStoreTests {
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+
+    @Test func idleProcessesAreNotKeptInReadingsButCountHourly() throws {
+        let store = try ProcessStore(url: nil)
+        try store.record(["/busy": AppUsage(joules: 5, cpuSeconds: 4), "/idle": AppUsage(joules: 0.01, cpuSeconds: 0.01)],
+                         interval: 10, at: now, onBattery: false)
+        #expect(try store.totals(since: now.addingTimeInterval(-60), from: .readings).map(\.app) == ["/busy"])
+        #expect(try store.totals(since: now.addingTimeInterval(-3600), from: .hours).map(\.app).sorted()
+            == ["/busy", "/idle"])
+    }
+
+    @Test func detailForSevenDaysHourlyForNinety() throws {
+        let store = try ProcessStore(url: nil)
+        let old = now.addingTimeInterval(-8 * 86_400)
+        try store.record(["/app": AppUsage(joules: 10, cpuSeconds: 10)], interval: 60, at: old, onBattery: false)
+        try store.record(["/app": AppUsage(joules: 10, cpuSeconds: 10)], interval: 60, at: now, onBattery: false)
+        // The 8-day-old reading is gone; its hour remains.
+        #expect(try store.totals(since: now.addingTimeInterval(-30 * 86_400), from: .readings).first?.cpuSeconds == 10)
+        #expect(try store.totals(since: now.addingTimeInterval(-30 * 86_400), from: .hours).first?.cpuSeconds == 20)
+        try store.prune(before: now.addingTimeInterval(91 * 86_400))
+        #expect(try store.totals(since: .distantPast, from: .hours).isEmpty)
+    }
+
+    @Test func seriesHasEveryBucketWithZerosForGaps() throws {
+        let store = try ProcessStore(url: nil)
+        let base = Date(timeIntervalSince1970: 1_800_000_000) // a whole minute
+        try store.record(["/app": AppUsage(joules: 180, cpuSeconds: 90)], interval: 60, at: base, onBattery: false)
+        try store.record(["/app": AppUsage(joules: 60, cpuSeconds: 30)], interval: 60,
+                         at: base.addingTimeInterval(120), onBattery: false)
+        let points = try store.series(app: "/app", since: base, bucket: 60, now: base.addingTimeInterval(150))
+        #expect(points.map(\.cores) == [1.5, 0, 0.5])
+        #expect(points.first?.watts == 3)
+        #expect(try store.series(app: "/unknown", since: base, bucket: 60, now: base).isEmpty)
+    }
+
+    @Test func eventsFilterByAppInTheQuery() throws {
+        let store = try ProcessStore(url: nil)
+        let mine = ProcessEvent(date: now, app: "/a", kind: .sleepBlock, value: 31, detail: "caffeinate")
+        let other = ProcessEvent(date: now.addingTimeInterval(1), app: "/b", kind: .spike, value: 3)
+        try store.insert([mine, other])
+        #expect(try store.events(since: now.addingTimeInterval(-1)) == [other, mine])
+        #expect(try store.events(since: now.addingTimeInterval(-1), app: "/a") == [mine])
+    }
+
+    @Test func reportsAreRecordedOnceIncludingUnreadableOnes() throws {
+        let store = try ProcessStore(url: nil)
+        let event = ProcessEvent(date: now, app: "/x", kind: .systemReport, value: 0.9)
+        try store.recordReports([("x.cpu_resource.diag", event), ("bad.cpu_resource.diag", nil)])
+        #expect(try store.seenReports() == ["x.cpu_resource.diag", "bad.cpu_resource.diag"])
+        #expect(try store.events(since: now.addingTimeInterval(-1)) == [event])
+    }
+
+    @Test func reportedBlockersPersist() throws {
+        let store = try ProcessStore(url: nil)
+        try store.setReportedBlockers(["/a", "/b"])
+        try store.setReportedBlockers(["/b"])
+        #expect(try store.reportedBlockers() == ["/b"])
+    }
+}

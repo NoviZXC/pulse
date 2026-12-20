@@ -74,8 +74,8 @@ public enum HistoryError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case let .database(message): "History database error: \(message)"
-        case .newerSchema: "This history needs a newer version of Citrus Battery."
-        case .unreadableBackup: "This file isn't a Citrus Battery history backup."
+        case .newerSchema: "This history needs a newer version of Pulse."
+        case .unreadableBackup: "This file isn't a Pulse history backup."
         case .damagedBackup: "This backup has damaged records, so nothing was imported."
         case .unusableReading: "This reading couldn't be saved: the device reported no usable date or serial number."
         }
@@ -131,10 +131,10 @@ public final class HistoryStore: @unchecked Sendable {
         workQueue.async(execute: completion)
     }
 
-    /// `~/Library/Application Support/Citrus Battery/history.sqlite`.
+    /// `~/Library/Application Support/Pulse/history.sqlite`.
     public static var defaultURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Citrus Battery", isDirectory: true)
+        return base.appendingPathComponent("Pulse", isDirectory: true)
             .appendingPathComponent("history.sqlite")
     }
 
