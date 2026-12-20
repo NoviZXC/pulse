@@ -191,10 +191,7 @@ final class ProcessMonitorController: ObservableObject {
             if let pendingMinute, pendingInterval > 0 {
                 let start = Date(timeIntervalSince1970: Double(pendingMinute * 60))
                 try? store.record(pending, interval: pendingInterval, at: start, onBattery: pendingOnBattery)
-                try? store.recordThermal(
-                    at: start,
-                    fanRPM: pendingFan.count > 0 ? pendingFan.sum / Double(pendingFan.count) : nil,
-                    cpuCelsius: pendingCPU.count > 0 ? pendingCPU.sum / Double(pendingCPU.count) : nil)
+                try? store.recordThermal(at: start, fan: pendingFan, cpu: pendingCPU)
             }
             pendingFan = (0, 0)
             pendingCPU = (0, 0)

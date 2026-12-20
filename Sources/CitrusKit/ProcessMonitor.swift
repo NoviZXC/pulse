@@ -357,7 +357,10 @@ public final class ProcessStore: @unchecked Sendable {
             CREATE INDEX IF NOT EXISTS events_time ON events (time);
             CREATE TABLE IF NOT EXISTS seen_reports (file TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS reported_blockers (app TEXT PRIMARY KEY);
-            CREATE TABLE IF NOT EXISTS thermal (time INTEGER PRIMARY KEY, fan_rpm REAL, cpu_celsius REAL);
+            DROP TABLE IF EXISTS thermal;
+            CREATE TABLE IF NOT EXISTS thermal_minutes (
+                time INTEGER PRIMARY KEY, fan_sum REAL NOT NULL DEFAULT 0, fan_count INTEGER NOT NULL DEFAULT 0,
+                cpu_sum REAL NOT NULL DEFAULT 0, cpu_count INTEGER NOT NULL DEFAULT 0);
             """)
     }
 
@@ -429,7 +432,7 @@ public final class ProcessStore: @unchecked Sendable {
         try withStatement("DELETE FROM samples WHERE time < ?") {
             sqlite3_bind_int64($0, 1, Int64(date.timeIntervalSince1970 - Self.detailRetention))
         }
-        try withStatement("DELETE FROM thermal WHERE time < ?") {
+        try withStatement("DELETE FROM thermal_minutes WHERE time < ?") {
             sqlite3_bind_int64($0, 1, Int64(date.timeIntervalSince1970 - Self.detailRetention))
         }
         try withStatement("DELETE FROM hours WHERE hour < ?") {
@@ -493,14 +496,22 @@ public final class ProcessStore: @unchecked Sendable {
         }
     }
 
-    /// Saves one minute's average fan speed and CPU temperature.
-    public func recordThermal(at date: Date, fanRPM: Double?, cpuCelsius: Double?) throws {
-        guard fanRPM != nil || cpuCelsius != nil else { return }
+    /// Adds readings to a minute: `fan` and `cpu` are sums and how many
+    /// readings they hold. A minute saved in two parts (around a short sleep)
+    /// adds up rather than the second part replacing the first.
+    public func recordThermal(at date: Date, fan: (sum: Double, count: Int), cpu: (sum: Double, count: Int)) throws {
+        guard fan.count > 0 || cpu.count > 0 else { return }
         try locked {
-            try withStatement("INSERT OR REPLACE INTO thermal (time, fan_rpm, cpu_celsius) VALUES (?, ?, ?)") {
+            try withStatement("""
+                INSERT INTO thermal_minutes (time, fan_sum, fan_count, cpu_sum, cpu_count) VALUES (?1, ?2, ?3, ?4, ?5)
+                ON CONFLICT(time) DO UPDATE SET fan_sum = fan_sum + ?2, fan_count = fan_count + ?3,
+                    cpu_sum = cpu_sum + ?4, cpu_count = cpu_count + ?5
+                """) {
                 sqlite3_bind_int64($0, 1, Int64(date.timeIntervalSince1970))
-                if let fanRPM { sqlite3_bind_double($0, 2, fanRPM) } else { sqlite3_bind_null($0, 2) }
-                if let cpuCelsius { sqlite3_bind_double($0, 3, cpuCelsius) } else { sqlite3_bind_null($0, 3) }
+                sqlite3_bind_double($0, 2, fan.sum)
+                sqlite3_bind_int64($0, 3, Int64(fan.count))
+                sqlite3_bind_double($0, 4, cpu.sum)
+                sqlite3_bind_int64($0, 5, Int64(cpu.count))
             }
         }
     }
@@ -511,7 +522,10 @@ public final class ProcessStore: @unchecked Sendable {
         let size = max(Int64(bucket), 1)
         return try locked {
             var points: [ThermalPoint] = []
-            try query("SELECT time / ?1 * ?1, AVG(fan_rpm), AVG(cpu_celsius) FROM thermal WHERE time >= ?2 GROUP BY 1 ORDER BY 1",
+            try query("""
+                SELECT time / ?1 * ?1, SUM(fan_sum) / NULLIF(SUM(fan_count), 0), SUM(cpu_sum) / NULLIF(SUM(cpu_count), 0)
+                FROM thermal_minutes WHERE time >= ?2 GROUP BY 1 ORDER BY 1
+                """,
                       bind: {
                           sqlite3_bind_int64($0, 1, size)
                           sqlite3_bind_int64($0, 2, Int64(date.timeIntervalSince1970) / size * size)

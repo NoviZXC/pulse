@@ -100,9 +100,11 @@ public enum MenuBarFormatter {
     /// token with nothing to show is left out along with a space beside it.
     public static func render(_ format: String, values v: MenuBarValues) -> String {
         var text = format
+        var removed = false
         for token in MenuBarToken.allCases where text.contains(token.rawValue) {
             let value = value(for: token, in: v) ?? "–"
             if value.isEmpty {
+                removed = true
                 for spaced in [" " + token.rawValue, token.rawValue + " ", token.rawValue] {
                     text = text.replacingOccurrences(of: spaced, with: "")
                 }
@@ -110,7 +112,22 @@ public enum MenuBarFormatter {
                 text = text.replacingOccurrences(of: token.rawValue, with: value)
             }
         }
+        if removed { text = dropStraySeparators(text) }
         return text.trimmingCharacters(in: .whitespaces)
+    }
+
+    static let separators: Set<String> = ["·", "•", "|", "/", "-", "–", "—"]
+
+    /// After a token is left out, a separator that was beside it can end up at
+    /// either end or next to another ("· 6.4 W"): those go.
+    static func dropStraySeparators(_ text: String) -> String {
+        var words: [String] = []
+        for word in text.split(separator: " ").map(String.init) {
+            if separators.contains(word), words.last.map(separators.contains) ?? true { continue }
+            words.append(word)
+        }
+        while let last = words.last, separators.contains(last) { words.removeLast() }
+        return words.joined(separator: " ")
     }
 
     static func value(for token: MenuBarToken, in v: MenuBarValues) -> String? {

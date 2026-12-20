@@ -232,7 +232,7 @@ enum DiagnosticDump {
 
         let power = PowerReadings.read()
         print("System power: \(fmt(power.systemWatts)) W  adapter: \(fmt(power.adapterWatts)) W  "
-            + "(\(fmt(power.adapterVolts)) V × \(fmt(power.adapterAmps)) A)  CPU: \(fmt(power.cpuTemperatureCelsius)) °C")
+            + "(\(fmt(power.adapterVolts)) V × \(fmt(power.adapterAmps)) A)  CPU: \(fmt(ThermalReader.shared.read().cpuCelsius ?? power.cpuTemperatureCelsius)) °C")
 
         guard let b = MacBatteryReader.read() else {
             print("No battery found")

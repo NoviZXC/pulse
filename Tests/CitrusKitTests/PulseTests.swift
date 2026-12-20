@@ -284,6 +284,15 @@ import Testing
         #expect(paused.isChargingOnHold(limit: nil))
     }
 
+    @Test func farBelowTheLimitIsNotOnHold() {
+        // Plugged into an adapter too weak for the load at 45%, with an 80% limit set.
+        var registry: [String: Any] = ["CurrentCapacity": 45, "MaxCapacity": 100, "IsCharging": false,
+                                       "ExternalConnected": true, "FullyCharged": false]
+        registry["Voltage"] = 11800
+        let battery = MacBatterySnapshot(registry: registry, smc: nil, powerSource: nil)
+        #expect(!battery.isChargingOnHold(limit: ChargeLimitStatus(macOSLimitPercent: 80)))
+    }
+
     @Test func pluggedInWithoutALimitIsNot() {
         #expect(!Self.heldAt80().isChargingOnHold(limit: ChargeLimitStatus()))
         #expect(!Self.heldAt80().isChargingOnHold(limit: nil))
@@ -323,6 +332,31 @@ import Testing
         #expect(thermal.cpuCelsius == 45)
     }
 
+    @Test func aMinuteSavedInTwoPartsAddsUp() throws {
+        let store = try ProcessStore(url: nil)
+        let minute = Date(timeIntervalSince1970: 1_800_000_000)
+        try store.recordThermal(at: minute, fan: (6000, 2), cpu: (100, 2))   // before a short sleep
+        try store.recordThermal(at: minute, fan: (6000, 1), cpu: (80, 1))    // after it
+        let point = try #require(try store.thermalSeries(since: minute, bucket: 60).first)
+        #expect(point.fanRPM == 4000)
+        #expect(point.cpuCelsius == 60)
+    }
+
+    @Test func sensorsMissedAtFirstAreFoundLater() {
+        final class Sensors: SMCReading, @unchecked Sendable {
+            var values: [String: SMCValue] = [:]
+            func read(_ key: String) -> SMCValue? { values[key] }
+        }
+        let sensors = Sensors()
+        sensors.values = ["Tp05": ThermalTests.flt(50), "Tp0g": ThermalTests.flt(0)]
+        let reader = ThermalReader(smc: sensors)
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(reader.read(now: start).cpuCelsius == 50)
+        sensors.values["Tp0g"] = ThermalTests.flt(70)
+        #expect(reader.read(now: start.addingTimeInterval(10)).cpuCelsius == 50)
+        #expect(reader.read(now: start.addingTimeInterval(ThermalReader.rediscoveryInterval)).cpuCelsius == 70)
+    }
+
     @Test func stoppedFanSitsAtTheBottomOfItsRange() {
         #expect(FanReading(rpm: 0, minimumRPM: 2000, maximumRPM: 8000).fractionOfRange == 0)
     }
@@ -330,13 +364,14 @@ import Testing
     @Test func minuteAveragesAreBucketedAndKeptSevenDays() throws {
         let store = try ProcessStore(url: nil)
         let base = Date(timeIntervalSince1970: 1_800_000_000)
-        try store.recordThermal(at: base, fanRPM: 2000, cpuCelsius: 50)
-        try store.recordThermal(at: base.addingTimeInterval(60), fanRPM: 4000, cpuCelsius: 70)
-        try store.recordThermal(at: base.addingTimeInterval(120), fanRPM: nil, cpuCelsius: 60)
+        try store.recordThermal(at: base, fan: (4000, 2), cpu: (100, 2))
+        try store.recordThermal(at: base.addingTimeInterval(60), fan: (4000, 1), cpu: (70, 1))
+        try store.recordThermal(at: base.addingTimeInterval(120), fan: (0, 0), cpu: (60, 1))
         let hourly = try store.thermalSeries(since: base, bucket: 3600)
         #expect(hourly.count == 1)
-        #expect(hourly.first?.fanRPM == 3000)
-        #expect(hourly.first?.cpuCelsius == 60)
+        // Weighted by readings: 3 fan readings totalling 8000, 4 CPU readings totalling 230.
+        #expect(abs((hourly.first?.fanRPM ?? 0) - 8000.0 / 3) < 0.001)
+        #expect(hourly.first?.cpuCelsius == 57.5)
         #expect(try store.thermalSeries(since: base, bucket: 60).map(\.fanRPM) == [2000, 4000, nil])
         try store.prune(before: base.addingTimeInterval(8 * 86_400))
         #expect(try store.thermalSeries(since: .distantPast, bucket: 60).isEmpty)
@@ -354,5 +389,9 @@ import Testing
         var values = MenuBarValues(chargeFraction: 0.8, systemWatts: 5)
         values.showsCharge = false
         #expect(MenuBarFormatter.render("%CHARGE% %SYSWATT%", values: values) == "5.0 W")
+        #expect(MenuBarFormatter.render("%CHARGE% · %SYSWATT%", values: values) == "5.0 W")
+        #expect(MenuBarFormatter.render("%SYSWATT% · %CHARGE%", values: values) == "5.0 W")
+        values.showsCharge = true
+        #expect(MenuBarFormatter.render("%CHARGE% · %SYSWATT%", values: values) == "80% · 5.0 W")
     }
 }

@@ -477,6 +477,10 @@ struct MenuBarPanel: View {
                 Text("No battery found")
                     .foregroundStyle(.secondary)
                     .menuRowPadding()
+                if monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil {
+                    MenuSeparator()
+                    FanRow(thermal: monitor.thermal, unit: temperatureUnit)
+                }
             }
 
             if showDevices, !iosDevices.devices.isEmpty {

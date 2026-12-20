@@ -134,6 +134,8 @@ struct ThermalCard: View {
             }
         }
         .chartXScale(domain: domainStart...Date())
+        // The first bucket can start before the period; keep its line inside.
+        .chartPlotStyle { $0.clipped() }
         .chartYScale(domain: hasFan ? 0...fanTop : Self.celsiusRange.lowerBound...Self.celsiusRange.upperBound)
         .chartYAxis {
             if hasFan {

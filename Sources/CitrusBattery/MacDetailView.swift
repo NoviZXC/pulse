@@ -80,6 +80,9 @@ struct MacDetailContent: View {
             } else {
                 noBattery
                 powerSection(nil)
+                if let thermalStore {
+                    ThermalCard(store: thermalStore, revision: processRevision, preloaded: preloadedThermal)
+                }
             }
         }
         .padding(20)
