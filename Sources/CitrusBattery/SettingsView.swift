@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The sections of the Settings page.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, battery, menuBar, notifications, history, updates
+    case general, battery, menuBar, notifications, processes, history, updates
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .battery: "Battery"
         case .menuBar: "Menu Bar"
         case .notifications: "Notifications"
+        case .processes: "Processes"
         case .history: "History"
         case .updates: "Updates"
         }
@@ -52,6 +53,7 @@ struct SettingsView: View {
         case .battery: BatterySettings()
         case .menuBar: MenuBarSettings()
         case .notifications: NotificationSettings()
+        case .processes: ProcessSettings()
         case .history: HistorySettings()
         case .updates: UpdateSettings()
         }

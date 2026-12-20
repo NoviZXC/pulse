@@ -35,6 +35,15 @@ enum PreferenceKey {
     static let alertDeviceChargePercent = "alertDeviceChargePercent"
     static let showDevicesInMenuBar = "showDevicesInMenuBar"
     static let chargeRelativeToLimit = "chargeRelativeToLimit"
+
+    static let processPeriod = "processPeriod"
+    static let processAlertsEnabled = "processAlertsEnabled"
+    static let processIgnoredApps = "processIgnoredApps"
+    static let processCPUCores = "processCPUCores"
+    static let processCPUMinutes = "processCPUMinutes"
+    static let processBatteryWatts = "processBatteryWatts"
+    static let processSleepMinutes = "processSleepMinutes"
+    static let processSpikeCores = "processSpikeCores"
 }
 
 /// Where the battery icon sits next to the menu bar text.
@@ -109,6 +118,7 @@ final class Navigator: ObservableObject {
     @Published var selection: SidebarItem? = switch ProcessInfo.processInfo.environment["CITRUS_DEBUG_OPEN"] {
     case "history": .history
     case "sleep": .sleep
+    case "processes": .processes
     case "settings": .settings
     default: .thisMac
     }

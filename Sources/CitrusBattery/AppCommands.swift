@@ -112,6 +112,7 @@ enum CitrusURL {
         case "mac", nil: return .select(.thisMac)
         case "history": return .select(.history)
         case "sleep": return .select(.sleep)
+        case "processes": return .select(.processes)
         case "settings": return .select(.settings)
         case "device": return id.map { .select(.device($0)) }
         case "advanced": return .advanced(id ?? AdvancedTarget.mac)

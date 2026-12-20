@@ -132,6 +132,7 @@ struct CitrusBatteryApp: App {
     @StateObject private var notifier: Notifier
     @StateObject private var navigator = Navigator()
     @StateObject private var iosDevices: IOSDeviceMonitor
+    @StateObject private var processes: ProcessMonitorController
     @AppStorage(PreferenceKey.showInMenuBar) private var showInMenuBar = true
 
     init() {
@@ -148,7 +149,10 @@ struct CitrusBatteryApp: App {
         let history = HistoryController(monitor: monitor, iosDevices: iosDevices, store: store)
         _history = StateObject(wrappedValue: history)
         _notifier = StateObject(wrappedValue: Notifier(monitor: monitor, iosDevices: iosDevices))
+        let processes = ProcessMonitorController(battery: monitor)
+        _processes = StateObject(wrappedValue: processes)
         appDelegate.history = history
+        processes.start()
     }
 
     var body: some Scene {
@@ -162,6 +166,7 @@ struct CitrusBatteryApp: App {
                     .environmentObject(navigator)
                     .environmentObject(iosDevices)
                     .environmentObject(notifier)
+                    .environmentObject(processes)
                     .environmentObject(appDelegate.updater)
             }
             .frame(minWidth: 760, minHeight: 520)
