@@ -293,6 +293,20 @@ public struct ProcessPoint: Sendable, Equatable {
     public var watts: Double
 }
 
+/// Fan speed and CPU temperature averaged over a chart bucket; nil where the
+/// Mac has no fan or the sensor gave nothing.
+public struct ThermalPoint: Sendable, Equatable {
+    public var start: Date
+    public var fanRPM: Double?
+    public var cpuCelsius: Double?
+
+    public init(start: Date, fanRPM: Double?, cpuCelsius: Double?) {
+        self.start = start
+        self.fanRPM = fanRPM
+        self.cpuCelsius = cpuCelsius
+    }
+}
+
 /// SQLite store for the process monitor, separate from the battery history:
 /// readings (a minute each, as Pulse saves them) for `detailRetention`, hourly
 /// totals for `hourlyRetention`, events, and which system reports were read.
@@ -343,6 +357,7 @@ public final class ProcessStore: @unchecked Sendable {
             CREATE INDEX IF NOT EXISTS events_time ON events (time);
             CREATE TABLE IF NOT EXISTS seen_reports (file TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS reported_blockers (app TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS thermal (time INTEGER PRIMARY KEY, fan_rpm REAL, cpu_celsius REAL);
             """)
     }
 
@@ -414,6 +429,9 @@ public final class ProcessStore: @unchecked Sendable {
         try withStatement("DELETE FROM samples WHERE time < ?") {
             sqlite3_bind_int64($0, 1, Int64(date.timeIntervalSince1970 - Self.detailRetention))
         }
+        try withStatement("DELETE FROM thermal WHERE time < ?") {
+            sqlite3_bind_int64($0, 1, Int64(date.timeIntervalSince1970 - Self.detailRetention))
+        }
         try withStatement("DELETE FROM hours WHERE hour < ?") {
             sqlite3_bind_int64($0, 1, Int64(date.timeIntervalSince1970 - Self.hourlyRetention))
         }
@@ -472,6 +490,38 @@ public final class ProcessStore: @unchecked Sendable {
                 try? execute("ROLLBACK")
                 throw error
             }
+        }
+    }
+
+    /// Saves one minute's average fan speed and CPU temperature.
+    public func recordThermal(at date: Date, fanRPM: Double?, cpuCelsius: Double?) throws {
+        guard fanRPM != nil || cpuCelsius != nil else { return }
+        try locked {
+            try withStatement("INSERT OR REPLACE INTO thermal (time, fan_rpm, cpu_celsius) VALUES (?, ?, ?)") {
+                sqlite3_bind_int64($0, 1, Int64(date.timeIntervalSince1970))
+                if let fanRPM { sqlite3_bind_double($0, 2, fanRPM) } else { sqlite3_bind_null($0, 2) }
+                if let cpuCelsius { sqlite3_bind_double($0, 3, cpuCelsius) } else { sqlite3_bind_null($0, 3) }
+            }
+        }
+    }
+
+    /// Average fan speed and CPU temperature per `bucket` seconds since `date`,
+    /// only for buckets with readings, oldest first.
+    public func thermalSeries(since date: Date, bucket: TimeInterval) throws -> [ThermalPoint] {
+        let size = max(Int64(bucket), 1)
+        return try locked {
+            var points: [ThermalPoint] = []
+            try query("SELECT time / ?1 * ?1, AVG(fan_rpm), AVG(cpu_celsius) FROM thermal WHERE time >= ?2 GROUP BY 1 ORDER BY 1",
+                      bind: {
+                          sqlite3_bind_int64($0, 1, size)
+                          sqlite3_bind_int64($0, 2, Int64(date.timeIntervalSince1970) / size * size)
+                      }) { row in
+                points.append(ThermalPoint(
+                    start: Date(timeIntervalSince1970: Double(sqlite3_column_int64(row, 0))),
+                    fanRPM: sqlite3_column_type(row, 1) == SQLITE_NULL ? nil : sqlite3_column_double(row, 1),
+                    cpuCelsius: sqlite3_column_type(row, 2) == SQLITE_NULL ? nil : sqlite3_column_double(row, 2)))
+            }
+            return points
         }
     }
 

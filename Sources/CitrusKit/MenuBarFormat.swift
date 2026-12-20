@@ -44,11 +44,26 @@ public enum MenuBarToken: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// When the menu bar shows the charge percentage.
+public enum ChargeVisibility: String, CaseIterable, Sendable {
+    case always, pluggedIn, onBattery
+
+    public func shows(pluggedIn: Bool) -> Bool {
+        switch self {
+        case .always: true
+        case .pluggedIn: pluggedIn
+        case .onBattery: !pluggedIn
+        }
+    }
+}
+
 /// Values available to the menu bar text.
 public struct MenuBarValues: Sendable, Equatable {
     public var chargeFraction: Double?
     /// The charge is shown as a share of the charge limit, marked "100·%".
     public var chargeIsRelative: Bool = false
+    /// False hides the charge token, as chosen with `ChargeVisibility`.
+    public var showsCharge: Bool = true
     public var cycleCount: Int?
     public var temperatureText: String?
     public var healthFraction: Double?
@@ -101,6 +116,7 @@ public enum MenuBarFormatter {
     static func value(for token: MenuBarToken, in v: MenuBarValues) -> String? {
         switch token {
         case .charge:
+            guard v.showsCharge else { return "" }
             return v.chargeFraction.map { "\(Int(($0 * 100).rounded()))\(v.chargeIsRelative ? "·" : "")%" }
         case .cycles:
             return v.cycleCount.map(String.init)

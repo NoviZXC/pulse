@@ -5,7 +5,7 @@ import SwiftUI
 extension BatteryMonitor {
     /// Values for the menu bar text, using the user's display preferences.
     func menuBarValues(temperatureUnit: TemperatureUnit, capacityStyle: CapacityStyle,
-                       relativeToLimit: Bool = false) -> MenuBarValues {
+                       relativeToLimit: Bool = false, chargeVisibility: ChargeVisibility = .always) -> MenuBarValues {
         var values = MenuBarValues(
             chargeFraction: menuBarChargeFraction(style: capacityStyle, relativeToLimit: relativeToLimit),
             cycleCount: battery?.cycleCount,
@@ -21,6 +21,7 @@ extension BatteryMonitor {
             chargerWatts: battery?.adapter?.watts
         )
         values.chargeIsRelative = relativeToLimit && chargeLimit?.fixedLimitPercent != nil
+        values.showsCharge = chargeVisibility.shows(pluggedIn: battery?.isExternalPowerConnected ?? false)
         return values
     }
 
@@ -38,7 +39,8 @@ struct MenuBarLabel: View {
     @EnvironmentObject private var monitor: BatteryMonitor
     @AppStorage(PreferenceKey.menuBarFormat) private var format = MenuBarToken.defaultFormat
     @AppStorage(PreferenceKey.batterySymbol) private var symbolPosition = BatterySymbolPosition.left
-    @AppStorage(PreferenceKey.batteryPercentInIcon) private var percentInIcon = false
+    @AppStorage(PreferenceKey.batteryPercentInIcon) private var percentInIconSetting = false
+    @AppStorage(PreferenceKey.chargeVisibility) private var chargeVisibility = ChargeVisibility.always
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
     @AppStorage(PreferenceKey.lowPowerIndicator) private var lowPowerIndicator = LowPowerIndicator.yellow
@@ -59,7 +61,7 @@ struct MenuBarLabel: View {
         let style = self.style
         let text = MenuBarFormatter.render(
             format, values: monitor.menuBarValues(temperatureUnit: temperatureUnit, capacityStyle: capacityStyle,
-                                                  relativeToLimit: relativeToLimit))
+                                                  relativeToLimit: relativeToLimit, chargeVisibility: chargeVisibility))
         let coloured = style.fill != .none || (style.showsLeaf && leafUsesColour)
         let ink = coloured ? MenuBarInk.current(inMenuBar: inMenuBar) : nil
         // The battery is read every few seconds but what's shown changes far less
@@ -76,6 +78,13 @@ struct MenuBarLabel: View {
         Image(nsImage: MenuBarImageCache.image(for: key) {
             Self.render(content(style, text: text, ink: ink), template: !coloured)
         })
+    }
+
+    /// The percentage inside the icon, when chosen and allowed by the
+    /// plugged-in/on-battery setting, like the text's.
+    private var percentInIcon: Bool {
+        percentInIconSetting
+            && chargeVisibility.shows(pluggedIn: monitor.battery?.isExternalPowerConnected ?? false)
     }
 
     /// Whether the icon shows the bolt: while charging, and, as macOS's own icon
@@ -432,6 +441,9 @@ struct MenuBarPanel: View {
                 MenuSectionHeader("Details")
                 ValueRow("Cycles", battery.cycleCount.map(String.init))
                 ValueRow("Temperature", battery.temperatureCelsius.map(temperatureUnit.format(celsius:)))
+                if monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil {
+                    FanRow(thermal: monitor.thermal, unit: temperatureUnit)
+                }
                 ValueRow("System usage", monitor.displayedSystemWatts.map { String(format: "%.1f W", $0) })
                 let flow = BatteryFlow.describe(battery)
                 ValueRow(flow.title, flow.value)
@@ -599,6 +611,61 @@ private struct MenuMeter: View {
             .frame(height: 6)
         }
         .menuRowPadding(vertical: 5)
+    }
+}
+
+/// The fan's speed on a bar from its minimum to its maximum, beside the CPU
+/// temperature that drives it. Macs without a fan show the temperature alone.
+private struct FanRow: View {
+    let thermal: ThermalSnapshot
+    let unit: TemperatureUnit
+
+    var body: some View {
+        if let fan = thermal.fan {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Fan")
+                    Spacer(minLength: 12)
+                    Text(value(fan))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.12))
+                        Capsule().fill(tint(fan.fractionOfRange))
+                            .frame(width: max(6, proxy.size.width * fan.fractionOfRange))
+                    }
+                }
+                .frame(height: 6)
+                HStack {
+                    Text(Self.rpm(fan.minimumRPM))
+                    Spacer()
+                    Text(Self.rpm(fan.maximumRPM))
+                }
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(.tertiary)
+            }
+            .menuRowPadding(vertical: 5)
+        } else if let celsius = thermal.cpuCelsius {
+            ValueRow("CPU Temperature", unit.format(celsius: celsius))
+        }
+    }
+
+    private func value(_ fan: FanReading) -> String {
+        let speed = "\(Self.rpm(fan.rpm)) rpm"
+        guard let celsius = thermal.cpuCelsius else { return speed }
+        return "\(speed) · CPU \(unit.format(celsius: celsius))"
+    }
+
+    static func rpm(_ value: Double) -> String { ThermalCard.rpm(value) }
+
+    private func tint(_ fraction: Double) -> Color {
+        switch fraction {
+        case ..<0.4: .green
+        case ..<0.75: .orange
+        default: .red
+        }
     }
 }
 

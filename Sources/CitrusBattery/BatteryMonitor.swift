@@ -22,6 +22,8 @@ final class BatteryMonitor: ObservableObject {
     @Published private(set) var isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
     /// Share of all CPU cores in use since the previous refresh (0–1).
     @Published private(set) var cpuUsage: Double?
+    /// Fan speed and CPU temperature, as of the last refresh.
+    @Published private(set) var thermal = ThermalSnapshot()
     private var lastCPUTicks: CPUTicks?
 
     private var timer: Timer?
@@ -106,6 +108,7 @@ final class BatteryMonitor: ObservableObject {
     func refresh() {
         battery = MacBatteryReader.read()
         power = PowerReadings.read()
+        thermal = ThermalReader.shared.read()
         if let ticks = CPUTicks.read() {
             if let lastCPUTicks { cpuUsage = ticks.usage(since: lastCPUTicks) }
             lastCPUTicks = ticks

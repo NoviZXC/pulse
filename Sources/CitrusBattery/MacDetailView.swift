@@ -4,6 +4,7 @@ import SwiftUI
 
 struct MacDetailView: View {
     @EnvironmentObject private var history: HistoryController
+    @EnvironmentObject private var processes: ProcessMonitorController
     @StateObject private var sleepBlockers = SleepBlockerMonitor()
 
     var body: some View {
@@ -11,7 +12,8 @@ struct MacDetailView: View {
             MacDetailContent(trend: history.thisMacSerial.flatMap { history.trends[$0] },
                              sleepSessions: history.sleepSessions,
                              powerMinutes: history.powerMinutes, sleepPeriods: history.sleepPeriods,
-                             sleepBlockers: sleepBlockers.blockers)
+                             sleepBlockers: sleepBlockers.blockers,
+                             thermalStore: processes.store, processRevision: processes.revision)
                 // The full width of the column, not just the cards': macOS sizes the
                 // glass under the toolbar to the content, so narrower content left
                 // a hard-edged band floating in a wide window.
@@ -36,6 +38,10 @@ struct MacDetailContent: View {
     var sleepPeriods: [DateInterval] = []
     /// Apps preventing sleep right now.
     var sleepBlockers: [SleepBlocker] = []
+    /// Saved fan and temperature readings for the fan chart; nil leaves it out.
+    var thermalStore: ProcessStore?
+    var processRevision = 0
+    var preloadedThermal: [ThermalPoint] = []
     @EnvironmentObject private var monitor: BatteryMonitor
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityUnit) private var capacityUnit = CapacityUnit.milliampHours
@@ -55,6 +61,9 @@ struct MacDetailContent: View {
                     ChargerCard(adapter: adapter, inputWatts: chargerInputWatts(battery),
                                 advice: ChargerCheck.advice(battery: battery, inputWatts: chargerInputWatts(battery),
                                                             systemWatts: monitor.displayedSystemWatts))
+                }
+                if let thermalStore {
+                    ThermalCard(store: thermalStore, revision: processRevision, preloaded: preloadedThermal)
                 }
                 AppEnergyCard()
                 if !sleepSessions.isEmpty {
@@ -150,7 +159,9 @@ struct MacDetailContent: View {
                     }
                     InfoRow("From adapter", watts(monitor.power.adapterWatts))
                     InfoRow("CPU usage", monitor.cpuUsage.map { String(format: "%.0f%%", $0 * 100) })
-                    InfoRow("CPU temperature", monitor.power.cpuTemperatureCelsius.map(temperatureUnit.format(celsius:)))
+                    // The hottest CPU sensor, as in the menu and the fan chart.
+                    InfoRow("CPU temperature", (monitor.thermal.cpuCelsius ?? monitor.power.cpuTemperatureCelsius)
+                        .map(temperatureUnit.format(celsius:)))
                 }
                 if monitor.power.systemWatts != nil {
                     PowerChart(live: monitor.powerHistory, minutes: powerMinutes, sleeps: sleepPeriods)

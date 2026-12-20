@@ -298,3 +298,61 @@ import Testing
         #expect(MenuBarFormatter.render("%CHARGE%", values: values) == "100·%")
     }
 }
+
+@Suite struct ThermalTests {
+    static func flt(_ value: Float) -> SMCValue {
+        SMCValue(type: "flt ", bytes: withUnsafeBytes(of: value.bitPattern.littleEndian, Array.init))
+    }
+
+    @Test func readsFanRangeAndHottestCPUSensor() {
+        let smc = FakeSMC(values: [
+            "FNum": SMCValue(type: "ui8 ", bytes: [1]),
+            "F0Ac": Self.flt(2501), "F0Mn": Self.flt(2000), "F0Mx": Self.flt(8250),
+            "Tp05": Self.flt(59.8), "Tp07": Self.flt(66.9), "Te07": Self.flt(56.3),
+            "Tp0a": Self.flt(0),          // unused sensor
+        ])
+        let thermal = ThermalReader(smc: smc).read()
+        #expect(thermal.fan == FanReading(rpm: 2501, minimumRPM: 2000, maximumRPM: 8250))
+        #expect(abs((thermal.cpuCelsius ?? 0) - 66.9) < 0.01)
+        #expect(abs((thermal.fan?.fractionOfRange ?? 0) - 501.0 / 6250) < 0.0001)
+    }
+
+    @Test func fanlessMacHasTemperatureOnly() {
+        let thermal = ThermalReader(smc: FakeSMC(values: ["Tp01": Self.flt(45)])).read()
+        #expect(thermal.fan == nil)
+        #expect(thermal.cpuCelsius == 45)
+    }
+
+    @Test func stoppedFanSitsAtTheBottomOfItsRange() {
+        #expect(FanReading(rpm: 0, minimumRPM: 2000, maximumRPM: 8000).fractionOfRange == 0)
+    }
+
+    @Test func minuteAveragesAreBucketedAndKeptSevenDays() throws {
+        let store = try ProcessStore(url: nil)
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        try store.recordThermal(at: base, fanRPM: 2000, cpuCelsius: 50)
+        try store.recordThermal(at: base.addingTimeInterval(60), fanRPM: 4000, cpuCelsius: 70)
+        try store.recordThermal(at: base.addingTimeInterval(120), fanRPM: nil, cpuCelsius: 60)
+        let hourly = try store.thermalSeries(since: base, bucket: 3600)
+        #expect(hourly.count == 1)
+        #expect(hourly.first?.fanRPM == 3000)
+        #expect(hourly.first?.cpuCelsius == 60)
+        #expect(try store.thermalSeries(since: base, bucket: 60).map(\.fanRPM) == [2000, 4000, nil])
+        try store.prune(before: base.addingTimeInterval(8 * 86_400))
+        #expect(try store.thermalSeries(since: .distantPast, bucket: 60).isEmpty)
+    }
+}
+
+@Suite struct ChargeVisibilityTests {
+    @Test func chargeShowsOnlyWhenChosen() {
+        #expect(ChargeVisibility.always.shows(pluggedIn: true) && ChargeVisibility.always.shows(pluggedIn: false))
+        #expect(ChargeVisibility.pluggedIn.shows(pluggedIn: true) && !ChargeVisibility.pluggedIn.shows(pluggedIn: false))
+        #expect(!ChargeVisibility.onBattery.shows(pluggedIn: true) && ChargeVisibility.onBattery.shows(pluggedIn: false))
+    }
+
+    @Test func hiddenChargeLeavesTheRestOfTheText() {
+        var values = MenuBarValues(chargeFraction: 0.8, systemWatts: 5)
+        values.showsCharge = false
+        #expect(MenuBarFormatter.render("%CHARGE% %SYSWATT%", values: values) == "5.0 W")
+    }
+}

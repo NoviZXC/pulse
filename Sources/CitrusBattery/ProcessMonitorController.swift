@@ -137,6 +137,9 @@ final class ProcessMonitorController: ObservableObject {
         private var pendingInterval: TimeInterval = 0
         private var pendingOnBattery = true
         private var pendingMinute: Int64?
+        /// Sums of this minute's fan and CPU temperature readings, and how many.
+        private var pendingFan: (sum: Double, count: Int) = (0, 0)
+        private var pendingCPU: (sum: Double, count: Int) = (0, 0)
 
         init(store: ProcessStore) {
             self.store = store
@@ -169,6 +172,9 @@ final class ProcessMonitorController: ObservableObject {
                 pendingInterval += interval
                 pendingOnBattery = pendingOnBattery && onBattery
                 pendingMinute = minute
+                let thermal = ThermalReader.shared.read()
+                if let rpm = thermal.fan?.rpm { pendingFan = (pendingFan.sum + rpm, pendingFan.count + 1) }
+                if let celsius = thermal.cpuCelsius { pendingCPU = (pendingCPU.sum + celsius, pendingCPU.count + 1) }
             }
             try? store.insert(events)
             return events
@@ -183,9 +189,15 @@ final class ProcessMonitorController: ObservableObject {
 
         private func flushLocked() {
             if let pendingMinute, pendingInterval > 0 {
-                try? store.record(pending, interval: pendingInterval,
-                                  at: Date(timeIntervalSince1970: Double(pendingMinute * 60)), onBattery: pendingOnBattery)
+                let start = Date(timeIntervalSince1970: Double(pendingMinute * 60))
+                try? store.record(pending, interval: pendingInterval, at: start, onBattery: pendingOnBattery)
+                try? store.recordThermal(
+                    at: start,
+                    fanRPM: pendingFan.count > 0 ? pendingFan.sum / Double(pendingFan.count) : nil,
+                    cpuCelsius: pendingCPU.count > 0 ? pendingCPU.sum / Double(pendingCPU.count) : nil)
             }
+            pendingFan = (0, 0)
+            pendingCPU = (0, 0)
             pending = [:]
             pendingInterval = 0
             pendingOnBattery = true
