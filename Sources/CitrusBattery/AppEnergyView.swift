@@ -40,7 +40,10 @@ enum AppIdentity {
 /// once-a-minute readings.
 struct AppEnergyCard: View {
     @EnvironmentObject private var history: HistoryController
-    @AppStorage(PreferenceKey.appEnergyPeriod) private var period = AppEnergyPeriod.day
+    @AppStorage(PreferenceKey.timeRange) private var chosenRange = TimeRange.day
+    private var period: AppEnergyPeriod {
+        TimeRange.nearest(to: chosenRange.duration, in: AppEnergyPeriod.allCases, length: \.duration) ?? .day
+    }
     @AppStorage(PreferenceKey.appEnergyBatteryOnly) private var batteryOnly = false
     @ViewState private var apps: [(app: String, usage: AppUsage)] = []
     @ViewState private var since: Date?
@@ -50,12 +53,7 @@ struct AppEnergyCard: View {
         Card(title: "Energy by App", systemImage: "chart.bar.xaxis") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Picker("Period", selection: $period) {
-                        ForEach(AppEnergyPeriod.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    Text("Last \(period.label)").foregroundStyle(.secondary)
                     Spacer()
                     Toggle("On battery only", isOn: $batteryOnly)
                         .toggleStyle(.checkbox)

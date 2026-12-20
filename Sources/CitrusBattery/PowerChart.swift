@@ -9,34 +9,29 @@ struct PowerChart: View {
     /// Saved minutes and sleeps from the last 30 days.
     let minutes: [PowerMinute]
     let sleeps: [DateInterval]
-    @AppStorage(PreferenceKey.powerChartPeriod) private var chosenPeriod = PowerPeriod.live
+    @AppStorage(PreferenceKey.timeRange) private var chosenRange = TimeRange.day
+    @AppStorage(PreferenceKey.powerChartLive) private var showsLive = true
     @ViewState private var selection: Date?
     /// What the history charts draw, kept until the readings, period or minute change.
     @ViewState private var cache = HistoryChartCache()
 
     private static let sleepColour = Color.indigo
 
-    /// Longer periods appear once there are records to fill them.
-    private var periods: [PowerPeriod] {
-        let start = [minutes.first?.start, sleeps.first?.start].compactMap { $0 }.min()
-        return PowerPeriod.available(recordedSince: start, now: Date())
-    }
-
-    /// The chosen period, or the longest offered if it isn't (yet) available.
+    /// The last two minutes, or the window's time range (30 days at most).
     private var period: PowerPeriod {
-        periods.contains(chosenPeriod) ? chosenPeriod : periods.last ?? .live
+        if showsLive { return .live }
+        let saved = PowerPeriod.allCases.filter { $0 != .live }
+        return TimeRange.nearest(to: chosenRange.duration, in: saved, length: \.duration) ?? .day
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Picker("Period", selection: Binding(get: { period }, set: { chosenPeriod = $0 })) {
-                    ForEach(periods) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 300)
+                Text(period.axisTitle).foregroundStyle(.secondary)
                 Spacer()
+                Toggle("Live", isOn: $showsLive)
+                    .toggleStyle(.button)
+                    .help("Show the last two minutes, updated every few seconds")
             }
             if period == .live {
                 liveChart
@@ -44,7 +39,7 @@ struct PowerChart: View {
                 historyCharts(now: Date())
             }
         }
-        .onChange(of: chosenPeriod) { _, _ in selection = nil }
+        .onChange(of: period) { _, _ in selection = nil }
     }
 
     // MARK: Live

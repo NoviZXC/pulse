@@ -10,7 +10,10 @@ struct ThermalCard: View {
     /// Bumped by the process monitor after each reading.
     let revision: Int
     @EnvironmentObject private var monitor: BatteryMonitor
-    @AppStorage(PreferenceKey.thermalPeriod) private var period = ProcessPeriod.hour
+    @AppStorage(PreferenceKey.timeRange) private var chosenRange = TimeRange.day
+    /// Fan and temperature are kept by the minute for 7 days.
+    static let ranges: [TimeRange] = [.hour, .day, .week]
+    private var period: TimeRange { chosenRange.nearest(in: Self.ranges) }
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @State private var points: [ThermalPoint]
 
@@ -36,12 +39,6 @@ struct ThermalCard: View {
                     }
                     InfoRow("CPU temperature", monitor.thermal.cpuCelsius.map(temperatureUnit.format(celsius:)))
                 }
-                Picker("Period", selection: $period) {
-                    ForEach(ProcessPeriod.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 300)
                 if points.count > 1 {
                     chart
                     legend
@@ -57,7 +54,7 @@ struct ThermalCard: View {
     }
 
     private struct TaskKey: Equatable {
-        var period: ProcessPeriod
+        var period: TimeRange
         /// Every minute, when a new average is saved.
         var revision: Int
     }

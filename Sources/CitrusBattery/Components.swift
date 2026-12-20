@@ -248,3 +248,29 @@ extension EmptyState where Actions == EmptyView {
         self.init(title: title, systemImage: systemImage, message: message) { EmptyView() }
     }
 }
+
+// MARK: - Time range
+
+/// The window's time range, for a page's toolbar. Shared by every page: the
+/// choice is one preference, and a page that can't show it shows the nearest
+/// range it supports without changing the choice.
+struct TimeRangeControl: View {
+    let supported: [TimeRange]
+    /// False while the page shows something else (Sleep's All or Custom): no
+    /// segment is highlighted, and choosing one calls `onChoose`.
+    var active = true
+    var onChoose: () -> Void = {}
+    @AppStorage(PreferenceKey.timeRange) private var chosen = TimeRange.day
+
+    var body: some View {
+        Picker("Time Range", selection: Binding<TimeRange?>(
+            get: { active ? chosen.nearest(in: supported) : nil },
+            set: { if let range = $0 { chosen = range; onChoose() } })) {
+            ForEach(supported) { Text($0.label).tag(Optional($0)) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("Time range, shared by every page")
+    }
+}

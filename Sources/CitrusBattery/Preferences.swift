@@ -38,6 +38,8 @@ enum PreferenceKey {
     static let chargeVisibility = "chargeVisibility"
 
     static let processPeriod = "processPeriod"
+    static let timeRange = "timeRange"
+    static let powerChartLive = "powerChartLive"
     static let thermalPeriod = "thermalPeriod"
     static let processAlertsEnabled = "processAlertsEnabled"
     static let processIgnoredApps = "processIgnoredApps"

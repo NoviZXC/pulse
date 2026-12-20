@@ -395,3 +395,19 @@ import Testing
         #expect(MenuBarFormatter.render("%CHARGE% · %SYSWATT%", values: values) == "80% · 5.0 W")
     }
 }
+
+@Suite struct TimeRangeTests {
+    @Test func unsupportedRangesFallBackToTheNearest() {
+        #expect(TimeRange.week.nearest(in: [.hour, .day, .week]) == .week)
+        #expect(TimeRange.quarter.nearest(in: [.hour, .day, .week]) == .week)
+        #expect(TimeRange.hour.nearest(in: [.week, .month, .quarter]) == .week)
+        // Closest by ratio: a week is 7 days, an hour is 1/24 of one.
+        #expect(TimeRange.day.nearest(in: [.hour, .week]) == .week)
+    }
+
+    @Test func bucketsKeepChartsSmall() {
+        for range in TimeRange.allCases {
+            #expect(range.duration / range.bucket <= 200)
+        }
+    }
+}

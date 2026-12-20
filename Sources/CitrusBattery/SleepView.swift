@@ -6,7 +6,15 @@ import SwiftUI
 /// battery, how often macOS woke the Mac briefly, and each sleep in a table.
 struct SleepView: View {
     @EnvironmentObject private var history: HistoryController
-    @AppStorage(PreferenceKey.sleepPeriod) private var period = SleepPeriod.month
+    /// All or Custom when chosen here; anything else follows the window's time range.
+    @AppStorage(PreferenceKey.sleepPeriod) private var ownPeriod = SleepPeriod.month
+    @AppStorage(PreferenceKey.timeRange) private var chosenRange = TimeRange.day
+    @ViewState private var editingDates = false
+    private static let ranges: [TimeRange] = [.week, .month, .quarter]
+    private var followsRange: Bool { ownPeriod != .all && ownPeriod != .custom }
+    private var period: SleepPeriod {
+        followsRange ? SleepPeriod(rawValue: chosenRange.nearest(in: Self.ranges).rawValue) ?? .month : ownPeriod
+    }
     @ViewState private var from = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
     @ViewState private var to = Date()
     @ViewState private var sortOrder = [KeyPathComparator(\SleepSession.start, order: .reverse)]
@@ -19,9 +27,6 @@ struct SleepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(16)
-            Divider()
             if history.sleepSessions.isEmpty {
                 emptyState(title: "No Sleeps Measured Yet",
                            message: "Pulse measures each sleep of \(minimumMinutes) minutes or more on "
@@ -42,6 +47,7 @@ struct SleepView: View {
             }
         }
         .navigationTitle("Sleep")
+        .toolbar { toolbar }
         .onAppear { history.sleepPageAppeared() }
         .onDisappear { history.sleepPageDisappeared() }
     }
@@ -66,23 +72,38 @@ struct SleepView: View {
 
     // MARK: Header
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("Period", selection: $period) {
-                ForEach(SleepPeriod.allCases) { Text($0.label).tag($0) }
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            TimeRangeControl(supported: Self.ranges, active: followsRange) { ownPeriod = .month }
+        }
+        ToolbarItem {
+            Menu {
+                Toggle("All Sleeps", isOn: Binding(get: { ownPeriod == .all },
+                                                   set: { ownPeriod = $0 ? .all : .month }))
+                Button("Custom Dates…") {
+                    ownPeriod = .custom
+                    editingDates = true
+                }
+            } label: {
+                Label(period == .custom ? dateRangeText : "More Ranges",
+                      systemImage: followsRange ? "calendar" : "calendar.badge.checkmark")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            if period == .custom {
-                HStack(spacing: 16) {
+            .help("All sleeps, or sleeps between two dates")
+            .popover(isPresented: $editingDates, arrowEdge: .bottom) {
+                Form {
                     DatePicker("From", selection: $from, in: ...to, displayedComponents: .date)
                     DatePicker("To", selection: $to, in: from...Date(), displayedComponents: .date)
                 }
-                .fixedSize()
                 .datePickerStyle(.compact)
+                .padding()
+                .frame(width: 260)
             }
         }
+    }
+
+    private var dateRangeText: String {
+        (from..<to).formatted(.interval.month(.abbreviated).day())
     }
 
     private func emptyState(title: String, message: String) -> some View {

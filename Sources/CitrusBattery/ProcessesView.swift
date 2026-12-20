@@ -4,41 +4,15 @@ import SwiftUI
 
 /// The periods the Processes page covers. Minute readings are kept for 7 days,
 /// so every period is drawn from them.
-enum ProcessPeriod: String, CaseIterable, Identifiable {
-    case hour, day, week
-
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .hour: "1 hour"
-        case .day: "24 hours"
-        case .week: "7 days"
-        }
-    }
-
-    var duration: TimeInterval {
-        switch self {
-        case .hour: 3600
-        case .day: 86_400
-        case .week: 7 * 86_400
-        }
-    }
-
-    /// Chart buckets: 1 min, 10 min and 1 hour, so each chart has under 200 points.
-    var bucket: TimeInterval {
-        switch self {
-        case .hour: 60
-        case .day: 600
-        case .week: 3600
-        }
-    }
-}
-
 /// Which apps used the most CPU and energy, a chart of the selected one, and
 /// the events the rules recorded.
 struct ProcessesView: View {
     @EnvironmentObject private var processes: ProcessMonitorController
-    @AppStorage(PreferenceKey.processPeriod) private var period = ProcessPeriod.hour
+    @AppStorage(PreferenceKey.timeRange) private var chosenRange = TimeRange.day
+    /// Minute readings cover a week; longer ranges read the hourly totals.
+    static let ranges: [TimeRange] = TimeRange.allCases
+    private var period: TimeRange { chosenRange.nearest(in: Self.ranges) }
+    private var source: ProcessStore.Source { period.duration <= TimeRange.week.duration ? .readings : .hours }
     @State private var totals: [ProcessTotal] = []
     @State private var events: [ProcessEvent] = []
     @State private var selected: String?
@@ -47,8 +21,6 @@ struct ProcessesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(16)
-            Divider()
             if totals.isEmpty {
                 EmptyState(title: "No Readings Yet", systemImage: "cpu",
                            message: "Pulse reads every app's CPU and energy every 10 seconds and saves them "
@@ -67,29 +39,15 @@ struct ProcessesView: View {
             }
         }
         .navigationTitle("Processes")
+        .toolbar { ToolbarItem(placement: .principal) { TimeRangeControl(supported: Self.ranges) } }
         .task(id: TaskKey(period: period, selected: selected, revision: processes.revision / 3)) { await reload() }
     }
 
     private struct TaskKey: Equatable {
-        var period: ProcessPeriod
+        var period: TimeRange
         var selected: String?
         /// Reloading every 30 seconds rather than every reading is plenty.
         var revision: Int
-    }
-
-    private var header: some View {
-        HStack {
-            Picker("Period", selection: $period) {
-                ForEach(ProcessPeriod.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            Spacer()
-            Text("Average cores: 1.0 = one core fully busy")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
     }
 
     private var ranking: some View {
@@ -166,12 +124,12 @@ struct ProcessesView: View {
         guard let store = processes.store else { return }
         let since = Date().addingTimeInterval(-period.duration)
         let app = selected
-        let bucket = period.bucket
-        // Every period fits in the 7 days of minute readings.
+        let bucket = max(period.bucket, source == .hours ? 3600 : 60)
+        let source = source
         let (totals, events, points) = await Task.detached(priority: .userInitiated) {
-            let totals = (try? store.totals(since: since, from: .readings)) ?? []
+            let totals = (try? store.totals(since: since, from: source)) ?? []
             let events = (try? store.events(since: since, app: app)) ?? []
-            let points = app.flatMap { try? store.series(app: $0, since: since, bucket: bucket, from: .readings) } ?? []
+            let points = app.flatMap { try? store.series(app: $0, since: since, bucket: bucket, from: source) } ?? []
             return (totals, events, points)
         }.value
         // A newer reload (another period or app) may have started meanwhile.

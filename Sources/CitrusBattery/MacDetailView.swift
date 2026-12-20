@@ -23,7 +23,10 @@ struct MacDetailView: View {
         .onAppear { sleepBlockers.start() }
         .onDisappear { sleepBlockers.stop() }
         .navigationTitle("This Mac")
-        .toolbar { AdvancedViewerButton(target: AdvancedTarget.mac) }
+        .toolbar {
+            ToolbarItem(placement: .principal) { TimeRangeControl(supported: [.hour, .day, .week, .month]) }
+            ToolbarItem { AdvancedViewerButton(target: AdvancedTarget.mac) }
+        }
     }
 }
 
