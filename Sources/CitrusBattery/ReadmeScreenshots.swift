@@ -81,12 +81,17 @@ enum ReadmeScreenshots {
         ]
         let history = HistoryController(monitor: monitor, iosDevices: devices, store: store)
         let navigator = Navigator()
+        let processStore = try ProcessStore(url: nil)
+        try insertSampleProcesses(into: processStore)
+        let processes = ProcessMonitorController(battery: monitor, store: processStore)
 
         func dependencies<V: View>(_ view: V, monitor: BatteryMonitor = monitor) -> some View {
             view.environmentObject(monitor)
                 .environmentObject(devices)
                 .environmentObject(history)
                 .environmentObject(navigator)
+                .environmentObject(processes)
+                .environmentObject(AppUpdater())
                 .environment(\.locale, Locale(identifier: "en_GB"))
         }
 
@@ -108,6 +113,9 @@ enum ReadmeScreenshots {
         // Tall enough for the summary, advice, chart and reasons to leave the table room.
         try capture(dependencies(ContentView()), title: "Sleep", size: NSSize(width: 1100, height: 1000),
                     to: directory.appendingPathComponent("sleep.png"))
+        navigator.selection = .processes
+        try capture(dependencies(ContentView()), title: "Processes", size: NSSize(width: 1100, height: 780),
+                    to: directory.appendingPathComponent("processes.png"))
         // The night with the most brief wakes, as when picking it and choosing Show Details.
         let sessions = try store.sleepSessions(mac: "DEMO-MAC-001")
         let wakes = try store.darkWakes(mac: "DEMO-MAC-001")
@@ -212,8 +220,23 @@ enum ReadmeScreenshots {
         print("Rendered \(url.lastPathComponent)")
     }
 
-    /// The window as it appears on screen, at its size in points.
+    /// The window as it appears on screen, at its size in points. Without
+    /// Screen Recording permission, drawn from the window's own views instead:
+    /// close enough to compare layouts, though materials come out flat.
     private static func screenImage(of window: NSWindow) throws -> NSImage {
+        if let image = try? capturedImage(of: window) { return image }
+        guard let frameView = window.contentView?.superview else { throw CocoaError(.fileWriteUnknown) }
+        frameView.layoutSubtreeIfNeeded()
+        guard let bitmap = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        frameView.cacheDisplay(in: frameView.bounds, to: bitmap)
+        let image = NSImage(size: frameView.bounds.size)
+        image.addRepresentation(bitmap)
+        return image
+    }
+
+    private static func capturedImage(of window: NSWindow) throws -> NSImage {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("citrus-\(UUID()).png")
         defer { try? FileManager.default.removeItem(at: file) }
         let screencapture = Process()
@@ -227,6 +250,40 @@ enum ReadmeScreenshots {
         }
         image.size = window.frame.size
         return image
+    }
+
+    /// A week of fictional app usage, events and fan readings for Activity and Energy.
+    private static func insertSampleProcesses(into store: ProcessStore) throws {
+        let now = Date()
+        let minute = Int64(now.timeIntervalSince1970) / 60 * 60
+        let apps: [(String, Double, Double)] = [
+            ("/Applications/Safari.app", 0.35, 1.6), ("/Applications/Xcode.app", 0.9, 4.2),
+            ("/System/Applications/Music.app", 0.08, 0.4), ("/System/Applications/Mail.app", 0.05, 0.2),
+            ("/Applications/Photos.app", 0.2, 0.9),
+        ]
+        for step in 0..<(7 * 24 * 12) {
+            let start = Date(timeIntervalSince1970: Double(minute - Int64(step) * 300))
+            let wave = 0.6 + 0.4 * sin(Double(step) / 9)
+            var usage: [String: AppUsage] = [:]
+            for (index, app) in apps.enumerated() {
+                let busy = wave * (index == 1 && step % 40 < 6 ? 2.5 : 1)
+                usage[app.0] = AppUsage(joules: app.2 * busy * 60, cpuSeconds: app.1 * busy * 60)
+            }
+            try store.record(usage, interval: 60, at: start, onBattery: step % 3 != 0)
+            let celsius = 42 + 18 * wave + (step % 40 < 6 ? 22 : 0)
+            let rpm = celsius > 62 ? 2000 + (celsius - 62) * 160 : 0
+            try store.recordThermal(at: start, fan: (rpm, 1), cpu: (celsius, 1))
+        }
+        try store.insert([
+            ProcessEvent(date: now.addingTimeInterval(-18 * 60), app: "/Applications/Xcode.app",
+                         kind: .sustainedCPU, value: 2.1),
+            ProcessEvent(date: now.addingTimeInterval(-3 * 3600), app: "/Applications/Photos.app",
+                         kind: .batteryEnergy, value: 4.3),
+            ProcessEvent(date: now.addingTimeInterval(-5 * 3600), app: "/System/Applications/Music.app",
+                         kind: .sleepBlock, value: 42, detail: "Playing audio"),
+            ProcessEvent(date: now.addingTimeInterval(-26 * 3600), app: "/Applications/Safari.app",
+                         kind: .spike, value: 3.4),
+        ])
     }
 
     /// Two weeks of nights on battery, with the brief wakes macOS made and why.
