@@ -16,20 +16,40 @@ struct AppCommands: Commands {
             Button("About Pulse") { AboutCitrusBattery.show() }
             CheckForUpdatesButton(updater: updater)
         }
+        CommandGroup(before: .toolbar) {
+            Button("Overview") { show(.overview) }
+                .keyboardShortcut("1")
+            Button("Battery") { show(.battery) }
+                .keyboardShortcut("2")
+            Button("Energy") { show(.energy) }
+                .keyboardShortcut("3")
+            Button("Activity") { show(.activity) }
+                .keyboardShortcut("4")
+            Button("Sleep") { show(.sleep) }
+                .keyboardShortcut("5")
+            Button("History") { show(.history) }
+                .keyboardShortcut("6")
+            Divider()
+        }
         CommandGroup(after: .toolbar) {
             Button("Refresh") { monitor.refresh() }
                 .keyboardShortcut("r")
             Button("Refresh iPhone/iPad") { iosDevices.refresh() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             Divider()
-            Button("History") { show(.history) }
-                .keyboardShortcut("y")
-            Button("Sleep") { show(.sleep) }
+            Button("Show or Hide Inspector") {
+                // Shown unless turned off, as on the Activity page.
+                let shown = UserDefaults.standard.object(forKey: "activityInspector") as? Bool ?? true
+                UserDefaults.standard.set(!shown, forKey: "activityInspector")
+                show(.activity)
+            }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+            Divider()
             Button("Advanced Viewer") {
                 LaunchState.shared.windowRequested()
                 openWindow(id: "advanced", value: advancedTarget)
             }
-                .keyboardShortcut("i", modifiers: [.command, .option])
+                .keyboardShortcut("a", modifiers: [.command, .option])
             Button("Battery Lifetime Data") {
                 navigator.lifetimeTarget = advancedTarget
                 LaunchState.shared.windowRequested()

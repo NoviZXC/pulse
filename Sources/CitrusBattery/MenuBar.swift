@@ -427,8 +427,9 @@ struct MenuBarPanel: View {
     @AppStorage(PreferenceKey.showDevicesInMenuBar) private var showDevices = true
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
-    @StateObject private var energy = SignificantEnergyMonitor()
+    @EnvironmentObject private var processes: ProcessMonitorController
     @StateObject private var sleepBlockers = SleepBlockerMonitor()
+    @ViewState private var events: [ProcessEvent] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -439,38 +440,24 @@ struct MenuBarPanel: View {
                 MenuMeter(title: "Health", fraction: battery.healthFraction, decimals: true,
                           tint: Level.health(battery.healthFraction).colour)
                 MenuSeparator()
-                MenuSectionHeader("Details")
+                MenuSectionHeader("Battery")
                 ValueRow("Cycles", battery.cycleCount.map(String.init))
                 ValueRow("Temperature", battery.temperatureCelsius.map(temperatureUnit.format(celsius:)))
-                if monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil {
-                    FanRow(thermal: monitor.thermal, unit: temperatureUnit)
-                }
-                ValueRow("System usage", monitor.displayedSystemWatts.map { String(format: "%.1f W", $0) })
-                let flow = BatteryFlow.describe(battery)
-                ValueRow(flow.title, flow.value)
                 if let limit = monitor.chargeLimit?.macOSLimitPercent {
                     ValueRow("Charge Limit", "\(limit)%")
                 }
                 if monitor.isLowPowerModeEnabled {
                     ValueRow("Low Power Mode", "On")
                 }
-                if let apps = energy.apps {
-                    MenuSeparator()
-                    if apps.isEmpty {
-                        Text("No Apps Using Significant Energy")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .menuRowPadding(vertical: 4)
-                    } else {
-                        MenuSectionHeader("Using Significant Energy")
-                        ForEach(apps) { EnergyAppRow(app: $0) }
-                    }
+                MenuSeparator()
+                MenuSectionHeader("System")
+                ValueRow("Power", monitor.displayedSystemWatts.map { String(format: "%.1f W", $0) })
+                let flow = BatteryFlow.describe(battery)
+                ValueRow(flow.title, flow.value)
+                if monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil {
+                    FanRow(thermal: monitor.thermal, unit: temperatureUnit)
                 }
-                if !sleepBlockers.blockers.isEmpty {
-                    MenuSeparator()
-                    MenuSectionHeader("Preventing Sleep")
-                    ForEach(sleepBlockers.blockers) { SleepBlockerRow(blocker: $0) }
-                }
+                attentionBlock
             } else {
                 Text(monitor.marketingName ?? "This Mac")
                     .font(.system(size: 13, weight: .semibold))
@@ -482,6 +469,7 @@ struct MenuBarPanel: View {
                     MenuSeparator()
                     FanRow(thermal: monitor.thermal, unit: temperatureUnit)
                 }
+                attentionBlock
             }
 
             if showDevices, !iosDevices.devices.isEmpty {
@@ -496,6 +484,7 @@ struct MenuBarPanel: View {
 
             MenuSeparator()
             PanelButton("Open Pulse") { show(.overview) }
+            PanelButton("Activity…") { show(.activity) }
             PanelButton("History…") { show(.history) }
             MenuSeparator()
             PanelButton("Battery Settings…") {
@@ -521,14 +510,48 @@ struct MenuBarPanel: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 8)
         .frame(width: 300)
-        .onAppear {
-            energy.start()
-            sleepBlockers.start()
+        .onAppear { sleepBlockers.start() }
+        .onDisappear { sleepBlockers.stop() }
+        .task(id: processes.revision / 6) { await loadEvents() }
+    }
+
+    /// What needs a look, as on the Overview page; at most four.
+    @ViewBuilder
+    private var attentionBlock: some View {
+        let items = MacAttention.items(monitor: monitor, blockers: sleepBlockers.blockers, events: events, limit: 4)
+        if !items.isEmpty {
+            MenuSeparator()
+            MenuSectionHeader("Needs Attention")
+            ForEach(items) { item in
+                MenuItem(action: { open(item.destination) }) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: item.symbol)
+                            .foregroundStyle(item.severity == .critical ? Color.red
+                                             : item.severity == .warning ? .orange : .secondary)
+                            .frame(width: 16)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title).lineLimit(2)
+                            if let detail = item.detail {
+                                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
         }
-        .onDisappear {
-            energy.stop()
-            sleepBlockers.stop()
-        }
+    }
+
+    private func open(_ destination: AttentionItem.Destination) {
+        if case let .activity(app) = destination { navigator.focusedApp = app }
+        show(MacAttention.sidebarItem(destination))
+    }
+
+    private func loadEvents() async {
+        guard let store = processes.store else { return }
+        let since = Date().addingTimeInterval(-Attention.eventWindow)
+        let events = await Task.detached(priority: .utility) { (try? store.events(since: since)) ?? [] }.value
+        guard !Task.isCancelled else { return }
+        self.events = events
     }
 
     /// The Mac's name, with what's powering it underneath.
@@ -745,86 +768,6 @@ private struct DevicePanelRow: View {
         case .locked: return "Locked"
         case .unavailable: return "–"
         }
-    }
-}
-
-/// Polls macOS's "Using Significant Energy" list while the panel is open, as
-/// macOS's own battery menu does.
-@MainActor
-final class SignificantEnergyMonitor: ObservableObject {
-    /// Nil until the first reading, or when macOS doesn't provide the list.
-    @Published private(set) var apps: [SignificantEnergyApp]?
-    private var timer: Timer?
-
-    func start() {
-        refresh()
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
-        }
-    }
-
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-    }
-
-    #if DEBUG
-    /// Fictional apps for the README screenshots, in place of this Mac's own.
-    static var sample: [SignificantEnergyApp]?
-    #endif
-
-    private func refresh() {
-        #if DEBUG
-        if let sample = Self.sample {
-            apps = sample
-            return
-        }
-        #endif
-        Task.detached(priority: .utility) {
-            let apps = SignificantEnergy.read()
-            await MainActor.run { [weak self] in self?.apps = apps }
-        }
-    }
-}
-
-/// One app in "Using Significant Energy": its icon and name, as in macOS's menu.
-private struct EnergyAppRow: View {
-    let app: SignificantEnergyApp
-
-    var body: some View {
-        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleIdentifier)
-        HStack(spacing: 8) {
-            Image(nsImage: url.map { NSWorkspace.shared.icon(forFile: $0.path) }
-                ?? NSWorkspace.shared.icon(for: .applicationBundle))
-                .resizable()
-                .frame(width: 18, height: 18)
-            Text(app.displayName ?? url.map { FileManager.default.displayName(atPath: $0.path) }
-                .map { $0.hasSuffix(".app") ? String($0.dropLast(4)) : $0 } ?? app.bundleIdentifier)
-                .lineLimit(1)
-        }
-        .menuRowPadding()
-    }
-}
-
-/// An app preventing sleep: its icon and name, with what it's doing underneath.
-private struct SleepBlockerRow: View {
-    let blocker: SleepBlocker
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(nsImage: AppIdentity.icon(blocker.owner))
-                .resizable()
-                .frame(width: 18, height: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(AppIdentity.name(blocker.owner)).lineLimit(1)
-                Text(SleepBlockerText.detail(blocker))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .menuRowPadding()
     }
 }
 

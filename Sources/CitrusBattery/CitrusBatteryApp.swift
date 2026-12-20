@@ -209,6 +209,7 @@ struct CitrusBatteryApp: App {
         MenuBarExtra(isInserted: $showInMenuBar) {
             MenuBarPanel()
                 .environmentObject(monitor)
+                .environmentObject(processes)
                 .environmentObject(navigator)
                 .environmentObject(iosDevices)
                 .environmentObject(appDelegate.updater)
@@ -311,6 +312,7 @@ enum Snapshot {
                     MenuBarSnapshotLabel(format: format)
                 }
                 MenuBarPanel()
+                    .environmentObject(ProcessMonitorController(battery: monitor, store: try? ProcessStore()))
                     .environmentObject(AppUpdater())
                     .environmentObject(IOSDeviceMonitor())
             }

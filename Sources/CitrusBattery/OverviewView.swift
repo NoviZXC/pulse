@@ -98,23 +98,7 @@ struct OverviewView: View {
     // MARK: Needs attention
 
     private var attentionItems: [AttentionItem] {
-        let battery = monitor.battery
-        var advice: [BatteryAdvice] = []
-        if let battery {
-            if let limit = monitor.chargeLimit?.advice(cyclesSinceCalibration: battery.cyclesSinceCalibration) {
-                advice.append(limit)
-            }
-            if let cells = CellBalance.advice(battery.cellVoltagesMillivolts) { advice.append(cells) }
-            if battery.isExternalPowerConnected {
-                advice += ChargerCheck.advice(battery: battery,
-                                              inputWatts: MacBatteryText.chargerInputWatts(battery, monitor: monitor),
-                                              systemWatts: monitor.displayedSystemWatts)
-            }
-        }
-        return Attention.items(failures: battery?.failures.messages ?? [], advice: advice,
-                               blockers: sleepBlockers.blockers.map { ($0, SleepBlockerText.detail($0)) },
-                               events: events, ignoredApps: Set(UserDefaults.standard.processIgnoredApps),
-                               name: AppIdentity.name, now: Date())
+        MacAttention.items(monitor: monitor, blockers: sleepBlockers.blockers, events: events)
     }
 
     private var attention: some View {
@@ -184,14 +168,8 @@ struct OverviewView: View {
     }
 
     private func open(_ destination: AttentionItem.Destination) {
-        switch destination {
-        case .battery: navigator.selection = .battery
-        case .energy: navigator.selection = .energy
-        case .sleep: navigator.selection = .sleep
-        case let .activity(app):
-            navigator.focusedApp = app
-            navigator.selection = .activity
-        }
+        if case let .activity(app) = destination { navigator.focusedApp = app }
+        navigator.selection = MacAttention.sidebarItem(destination)
     }
 
     private func load() async {
@@ -207,6 +185,40 @@ struct OverviewView: View {
             self.events = events
             self.topApps = apps
             self.thermal = thermal
+        }
+    }
+}
+
+/// The Mac's Needs Attention list, for Overview and the menu bar panel.
+@MainActor
+enum MacAttention {
+    static func items(monitor: BatteryMonitor, blockers: [SleepBlocker], events: [ProcessEvent],
+                      limit: Int = 5) -> [AttentionItem] {
+        let battery = monitor.battery
+        var advice: [BatteryAdvice] = []
+        if let battery {
+            if let limit = monitor.chargeLimit?.advice(cyclesSinceCalibration: battery.cyclesSinceCalibration) {
+                advice.append(limit)
+            }
+            if let cells = CellBalance.advice(battery.cellVoltagesMillivolts) { advice.append(cells) }
+            if battery.isExternalPowerConnected {
+                advice += ChargerCheck.advice(battery: battery,
+                                              inputWatts: MacBatteryText.chargerInputWatts(battery, monitor: monitor),
+                                              systemWatts: monitor.displayedSystemWatts)
+            }
+        }
+        return Attention.items(failures: battery?.failures.messages ?? [], advice: advice,
+                               blockers: blockers.map { ($0, SleepBlockerText.detail($0)) },
+                               events: events, ignoredApps: Set(UserDefaults.standard.processIgnoredApps),
+                               name: AppIdentity.name, now: Date(), limit: limit)
+    }
+
+    static func sidebarItem(_ destination: AttentionItem.Destination) -> SidebarItem {
+        switch destination {
+        case .battery: .battery
+        case .energy: .energy
+        case .sleep: .sleep
+        case .activity: .activity
         }
     }
 }

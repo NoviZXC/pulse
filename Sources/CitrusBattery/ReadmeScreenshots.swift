@@ -76,9 +76,6 @@ enum ReadmeScreenshots {
             SleepBlocker(owner: "/System/Applications/Utilities/Terminal.app", process: "caffeinate",
                          since: Date().addingTimeInterval(-72 * 60)),
         ]
-        SignificantEnergyMonitor.sample = [
-            SignificantEnergyApp(bundleIdentifier: "com.apple.Safari", displayName: "Safari", energyImpact: 2400),
-        ]
         let history = HistoryController(monitor: monitor, iosDevices: devices, store: store)
         let navigator = Navigator()
         let processStore = try ProcessStore(url: nil)
