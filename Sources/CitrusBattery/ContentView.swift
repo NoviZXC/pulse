@@ -67,7 +67,7 @@ struct ContentView: View {
             case .sleep:
                 SleepView()
             case .activity:
-                ProcessesView()
+                ActivityView()
             }
     }
 

@@ -586,17 +586,23 @@ public final class ProcessStore: @unchecked Sendable {
         case readings, hours
     }
 
-    /// Each app's use since `date`, most CPU first.
-    public func totals(since date: Date, from source: Source = .readings) throws -> [ProcessTotal] {
+    /// Each app's use since `date`, most CPU first. `onBatteryOnly` counts only
+    /// readings taken on battery; the hourly totals don't record that, so it
+    /// applies to minute readings only.
+    public func totals(since date: Date, from source: Source = .readings,
+                       onBatteryOnly: Bool = false) throws -> [ProcessTotal] {
         let sql = switch source {
         case .readings: "SELECT path, SUM(cpu_seconds), SUM(joules) FROM samples JOIN apps ON apps.id = samples.app "
-            + "WHERE time >= ? GROUP BY app ORDER BY 2 DESC"
+            + "WHERE time >= ?1 AND (?2 = 0 OR on_battery = 1) GROUP BY app ORDER BY 2 DESC"
         case .hours: "SELECT path, SUM(cpu_seconds), SUM(joules) FROM hours JOIN apps ON apps.id = hours.app "
             + "WHERE hour >= ? GROUP BY app ORDER BY 2 DESC"
         }
         return try locked {
             var result: [ProcessTotal] = []
-            try query(sql, bind: { sqlite3_bind_int64($0, 1, Int64(date.timeIntervalSince1970.rounded(.up))) }) { row in
+            try query(sql, bind: {
+                sqlite3_bind_int64($0, 1, Int64(date.timeIntervalSince1970.rounded(.up)))
+                if source == .readings { sqlite3_bind_int($0, 2, onBatteryOnly ? 1 : 0) }
+            }) { row in
                 result.append(ProcessTotal(app: Self.text(row, 0) ?? "", cpuSeconds: sqlite3_column_double(row, 1),
                                            joules: sqlite3_column_double(row, 2)))
             }
@@ -608,12 +614,13 @@ public final class ProcessStore: @unchecked Sendable {
     /// one containing `date` to the one containing `now`; buckets with no
     /// readings are zero.
     public func series(app: String, since date: Date, bucket: TimeInterval, now: Date = Date(),
-                       from source: Source = .readings) throws -> [ProcessPoint] {
+                       from source: Source = .readings, onBatteryOnly: Bool = false) throws -> [ProcessPoint] {
         let size = max(Int64(bucket), 1)
         let first = Int64(date.timeIntervalSince1970) / size * size
         let last = Int64(now.timeIntervalSince1970) / size * size
         let sql = switch source {
-        case .readings: "SELECT time / ?1 * ?1, SUM(cpu_seconds), SUM(joules) FROM samples WHERE app = ?2 AND time >= ?3 GROUP BY 1"
+        case .readings: "SELECT time / ?1 * ?1, SUM(cpu_seconds), SUM(joules) FROM samples "
+            + "WHERE app = ?2 AND time >= ?3 AND (?4 = 0 OR on_battery = 1) GROUP BY 1"
         case .hours: "SELECT hour / ?1 * ?1, SUM(cpu_seconds), SUM(joules) FROM hours WHERE app = ?2 AND hour >= ?3 GROUP BY 1"
         }
         let used: [Int64: (cpu: Double, joules: Double)] = try locked {
@@ -623,6 +630,7 @@ public final class ProcessStore: @unchecked Sendable {
                 sqlite3_bind_int64($0, 1, size)
                 sqlite3_bind_int64($0, 2, id)
                 sqlite3_bind_int64($0, 3, first)
+                if source == .readings { sqlite3_bind_int($0, 4, onBatteryOnly ? 1 : 0) }
             }) { row in
                 used[sqlite3_column_int64(row, 0)] = (sqlite3_column_double(row, 1), sqlite3_column_double(row, 2))
             }

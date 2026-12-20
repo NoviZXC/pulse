@@ -118,7 +118,7 @@ enum ReadmeScreenshots {
                     to: directory.appendingPathComponent("sleep.png"))
         navigator.selection = .activity
         try capture(dependencies(ContentView()), title: "Activity", size: NSSize(width: 1100, height: 780),
-                    to: directory.appendingPathComponent("processes.png"))
+                    to: directory.appendingPathComponent("activity.png"))
         // The night with the most brief wakes, as when picking it and choosing Show Details.
         let sessions = try store.sleepSessions(mac: "DEMO-MAC-001")
         let wakes = try store.darkWakes(mac: "DEMO-MAC-001")

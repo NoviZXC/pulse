@@ -215,6 +215,23 @@ import Testing
             == ["/busy", "/idle"])
     }
 
+    @Test func batteryOnlyCountsReadingsTakenOnBattery() throws {
+        let store = try ProcessStore(url: nil)
+        try store.record(["/app": AppUsage(joules: 10, cpuSeconds: 6)], interval: 60, at: now.addingTimeInterval(-120),
+                         onBattery: false)
+        try store.record(["/app": AppUsage(joules: 4, cpuSeconds: 3)], interval: 60, at: now, onBattery: true)
+        let since = now.addingTimeInterval(-3600)
+        #expect(try store.totals(since: since).first?.cpuSeconds == 9)
+        #expect(try store.totals(since: since, onBatteryOnly: true).first?.cpuSeconds == 3)
+        let series = try store.series(app: "/app", since: since, bucket: 3600, now: now, onBatteryOnly: true)
+        #expect(series.map(\.cores).reduce(0, +) * 3600 == 3)
+        do {
+            try store.clearActivity()
+            #expect(try store.totals(since: .distantPast).isEmpty)
+            #expect(try store.totals(since: .distantPast, from: .hours).isEmpty)
+        }
+    }
+
     @Test func detailForSevenDaysHourlyForNinety() throws {
         let store = try ProcessStore(url: nil)
         let old = now.addingTimeInterval(-8 * 86_400)
