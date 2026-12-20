@@ -29,6 +29,17 @@ La app ya usa componentes nativos casi en todas partes: `NavigationSplitView`, `
 | 11 | **Settings → Processes** escribe el valor dentro de la etiqueta del `Stepper` ("Sustained CPU: above 1.0 cores"), y el periodo de la regla ocupa otra fila que empieza con "…". | `ProcessesView.swift:246-256` |
 | 12 | **El panel de la barra de menú** mezcla batería y sistema bajo "Details" (Fan está entre Temperature y System usage) y no tiene acceso a Processes. | `MenuBar.swift:424-480` |
 
+## Decisión tomada: mínimo macOS 14
+
+Hans decidió el 20-dic-2026 subir el mínimo de macOS 13 a 14. Así se usan `inspector`, `ContentUnavailableView`, `openSettings` y `contentTransition(.numericText())` sin ramas alternativas. Forma parte de la fase 1:
+
+- `Package.swift:34`: `.macOS(.v14)`.
+- `scripts/build-app.sh`, `scripts/build-dependencies.sh` y `scripts/package-release.sh` (`CITRUS_MIN_MACOS`, `LSMinimumSystemVersion`, nombre del zip): 13.0 → 14.0.
+- `.github/workflows/release.yml` y `docs/INSTALL.md`: donde digan macOS 13.
+- Quitar los `if #available(macOS 14, *)` que queden sin sentido.
+
+Costo aceptado: Pulse deja de correr en macOS 13 y se aleja un poco más de Citrus Battery, que mantiene 13.
+
 ## Principios
 
 1. **Una pregunta por página.** Cada página responde una sola: ¿cómo está mi batería?, ¿qué consume?, ¿qué pasó mientras dormía?
@@ -195,7 +206,7 @@ La actual Processes, con tabla, búsqueda e inspector.
 - **Filtro "On Battery Only"** como `Toggle` con estilo de botón en la barra de herramientas. Viene de Energy by App; `samples.on_battery` ya existe en `processes.sqlite`.
 - **Inspector** a la derecha con la app seleccionada: gráfico de CPU, eventos de esa app y el interruptor "Alerts for this app" (hoy escondido en el clic derecho, que se conserva).
   - Sin selección, el inspector muestra los eventos de todas las apps en el periodo.
-  - macOS 14+: `.inspector(isPresented:)`. macOS 13: `HSplitView` como hoy. Ver "Decisiones abiertas".
+  - Con `.inspector(isPresented:)`; el `HSplitView` actual desaparece.
 - **Se retira la tarjeta Energy by App** (`AppEnergyCard`). Antes de borrarla, comprobar que nada más lee esos datos del historial (la atribución de energía durante el sueño en `SleepView`/`WakeDetailsView` podría usarlos). Si se usan, se deja el almacenamiento y solo se quita la tarjeta.
 
 ### Sleep e History
@@ -222,7 +233,7 @@ Ventana propia con la escena `Settings { }` y pestañas con icono, como las apps
 - "Apps without alerts": `List` con botones + y − al pie (el + abre un selector de apps), como las listas de Ajustes del Sistema.
 - Abrir la ventana:
   - menú Pulse → Settings… (⌘,) lo da la escena;
-  - desde el panel de la barra de menú, `openSettings` (macOS 14+) o `NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)` en macOS 13, precedido de `NSApp.activate(ignoringOtherApps: true)`.
+  - desde el panel de la barra de menú, `@Environment(\.openSettings)`, precedido de `NSApp.activate(ignoringOtherApps: true)`.
   - **Riesgo**: con el icono del Dock oculto, la ventana de Settings puede abrirse detrás de otras. Probar ese caso expresamente.
 - `navigator.settingsSection` pasa a ser un `@AppStorage` de la pestaña elegida, para que los enlaces profundos sigan funcionando.
 
@@ -299,7 +310,7 @@ Un archivo nuevo, `Sources/CitrusBattery/Components.swift`, con los bloques comp
 | `Card` (GroupBox + título) | Se conserva solo para Overview y Energy. En Battery y Settings, `Form` + `Section`. |
 | `MeterRow`, `MenuMeter`, barra de `FanRow` | `Gauge(value:in:)` con `.gaugeStyle(.accessoryLinearCapacity)` y `.tint`. Un solo `MeterRow` que lo envuelve, para ventana y panel. |
 | `InfoRow` en `Grid` | `LabeledContent` dentro de `Form`. `InfoRow` queda como envoltorio que oculta la fila sin valor. |
-| Estados vacíos escritos a mano (3 variantes) | `EmptyState(title:systemImage:message:)`. Por dentro usa `ContentUnavailableView` en macOS 14+ y el `VStack` actual de `SleepView` en macOS 13. |
+| Estados vacíos escritos a mano (3 variantes) | `EmptyState(title:systemImage:message:)`. Por dentro usa `ContentUnavailableView`. |
 | Cabecera + `Divider` por página | `.toolbar` |
 | `AdviceBox` | Se conserva. En Needs Attention se usa como fila, sin fondo. |
 | Colores `.green/.yellow/.red/.orange` repartidos | `enum Level { case good, warning, critical }` con su color, usado por salud, ventilador y eventos. |
@@ -321,7 +332,7 @@ Cada fase compila, pasa `swift test` y deja la app usable. Una fase por commit o
 | Fase | Qué | Archivos principales | Hecho cuando |
 |---|---|---|---|
 | 0 | Arreglar `--snapshot` de la ventana y agregar un `kind` por página, para comparar antes y después | `CitrusBatteryApp.swift` (`Snapshot`) | Sale una imagen completa de cada página |
-| 1 | `Components.swift`: `MeterRow` con `Gauge`, `EmptyState`, `Level`, formatos. Sin cambio de estructura | `MacDetailView.swift`, `MenuBar.swift`, `SleepView.swift`, `ProcessesView.swift`, `ThermalCard.swift` | Mismo contenido que antes; no quedan `Capsule` + `GeometryReader` para barras |
+| 1 | Subir el mínimo a macOS 14. `Components.swift`: `MeterRow` con `Gauge`, `EmptyState`, `Level`, formatos. Sin cambio de estructura | `MacDetailView.swift`, `MenuBar.swift`, `SleepView.swift`, `ProcessesView.swift`, `ThermalCard.swift` | Mismo contenido que antes; no quedan `Capsule` + `GeometryReader` para barras |
 | 2 | Settings a ventana propia con 4 pestañas | `SettingsView.swift`, `ContentView.swift`, `CitrusBatteryApp.swift`, `AppCommands.swift`, `MenuBar.swift` | ⌘, abre la ventana; también desde el panel y con el Dock oculto; no hay Settings en la barra lateral |
 | 3 | `TimeRange` único y controles en la barra de herramientas | `CitrusKit` (nuevo `TimeRange.swift` + pruebas), todas las páginas con gráfico | Cambiar el rango en una página lo cambia en las demás; no quedan cabeceras propias |
 | 4 | Barra lateral nueva; This Mac se reparte en Battery y Energy (con `TimeSeriesStack`) | `ContentView.swift`, `MacDetailView.swift` → `BatteryView.swift`, `EnergyView.swift`; se borra `ThermalCard.swift` | Las rutas viejas siguen abriendo la página correcta; selección compartida en los 4 gráficos |
@@ -348,7 +359,6 @@ Las fases 1 a 3 dan la mayor parte de la mejora percibida con el menor riesgo. D
 
 ## Decisiones abiertas
 
-1. **¿Subir el mínimo a macOS 14?** Hoy es 13 (`Package.swift:34`). Con 14 se usan `inspector`, `ContentUnavailableView`, `openSettings` y `contentTransition(.numericText())` sin ramas alternativas. En contra: se aleja del proyecto original, que mantiene 13. Recomendación: subir a 14, porque Pulse es de uso personal en una Mac con macOS 27.
-2. **¿Retirar Energy by App o solo moverla?** Depende de la comprobación descrita en Activity.
-3. **¿Energy con cuatro gráficos apilados, o conservar la escala doble ventilador/temperatura?** Recomendación: apilados.
-4. **¿Interfaz en español?** No está en esta propuesta. Si se quiere, conviene hacerlo después de la fase 7 con un String Catalog, cuando los textos ya no cambien.
+1. **¿Retirar Energy by App o solo moverla?** Depende de la comprobación descrita en Activity.
+2. **¿Energy con cuatro gráficos apilados, o conservar la escala doble ventilador/temperatura?** Recomendación: apilados.
+3. **¿Interfaz en español?** No está en esta propuesta. Si se quiere, conviene hacerlo después de la fase 7 con un String Catalog, cuando los textos ya no cambien.
