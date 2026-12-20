@@ -289,3 +289,12 @@ import Testing
         #expect(!Self.heldAt80().isChargingOnHold(limit: nil))
     }
 }
+
+@Suite struct RelativeChargeMarkTests {
+    @Test func relativeChargeIsMarkedWithADot() {
+        var values = MenuBarValues(chargeFraction: 1)
+        #expect(MenuBarFormatter.render("%CHARGE%", values: values) == "100%")
+        values.chargeIsRelative = true
+        #expect(MenuBarFormatter.render("%CHARGE%", values: values) == "100·%")
+    }
+}

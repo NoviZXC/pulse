@@ -47,6 +47,8 @@ public enum MenuBarToken: String, CaseIterable, Identifiable, Sendable {
 /// Values available to the menu bar text.
 public struct MenuBarValues: Sendable, Equatable {
     public var chargeFraction: Double?
+    /// The charge is shown as a share of the charge limit, marked "100·%".
+    public var chargeIsRelative: Bool = false
     public var cycleCount: Int?
     public var temperatureText: String?
     public var healthFraction: Double?
@@ -99,7 +101,7 @@ public enum MenuBarFormatter {
     static func value(for token: MenuBarToken, in v: MenuBarValues) -> String? {
         switch token {
         case .charge:
-            return v.chargeFraction.map { "\(Int(($0 * 100).rounded()))%" }
+            return v.chargeFraction.map { "\(Int(($0 * 100).rounded()))\(v.chargeIsRelative ? "·" : "")%" }
         case .cycles:
             return v.cycleCount.map(String.init)
         case .temperature:

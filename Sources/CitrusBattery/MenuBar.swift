@@ -6,7 +6,7 @@ extension BatteryMonitor {
     /// Values for the menu bar text, using the user's display preferences.
     func menuBarValues(temperatureUnit: TemperatureUnit, capacityStyle: CapacityStyle,
                        relativeToLimit: Bool = false) -> MenuBarValues {
-        MenuBarValues(
+        var values = MenuBarValues(
             chargeFraction: menuBarChargeFraction(style: capacityStyle, relativeToLimit: relativeToLimit),
             cycleCount: battery?.cycleCount,
             temperatureText: battery?.temperatureCelsius.map(temperatureUnit.format(celsius:)),
@@ -20,6 +20,8 @@ extension BatteryMonitor {
             batteryWatts: battery?.batteryPowerWatts,
             chargerWatts: battery?.adapter?.watts
         )
+        values.chargeIsRelative = relativeToLimit && chargeLimit?.fixedLimitPercent != nil
+        return values
     }
 
     /// The charge the menu bar shows: as a share of the charge limit when the
