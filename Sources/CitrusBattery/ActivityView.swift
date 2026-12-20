@@ -6,6 +6,7 @@ import SwiftUI
 /// sorts and filters, with the selected app's chart and events in the inspector.
 struct ActivityView: View {
     @EnvironmentObject private var processes: ProcessMonitorController
+    @EnvironmentObject private var navigator: Navigator
     @AppStorage(PreferenceKey.timeRange) private var chosenRange = TimeRange.day
     @AppStorage("activityBatteryOnly") private var batteryOnly = false
     @AppStorage("activityInspector") private var showsInspector = true
@@ -68,6 +69,8 @@ struct ActivityView: View {
                     }
                 }
         }
+        .onAppear(perform: takeFocusedApp)
+        .onChange(of: navigator.focusedApp) { _, _ in takeFocusedApp() }
         .task(id: TaskKey(period: period, selected: selected, batteryOnly: filtersBattery,
                           revision: processes.revision / 3)) { await reload() }
     }
@@ -121,6 +124,14 @@ struct ActivityView: View {
                            message: search.isEmpty ? "No app used energy on battery in this time range." : "")
             }
         }
+    }
+
+    private func takeFocusedApp() {
+        guard let app = navigator.focusedApp else { return }
+        selected = app
+        search = ""
+        showsInspector = true
+        navigator.focusedApp = nil
     }
 
     private func reload() async {

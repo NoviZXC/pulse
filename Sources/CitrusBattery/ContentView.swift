@@ -55,7 +55,7 @@ struct ContentView: View {
     private var detail: some View {
             switch navigator.selection {
             case .overview, nil:
-                BatteryView()
+                OverviewView()
             case .battery:
                 BatteryView()
             case .energy:

@@ -128,6 +128,8 @@ final class Navigator: ObservableObject {
     default: .overview
     }
     @Published var settingsSection = SettingsSection.general
+    /// The app to select when Activity next shows, from Overview or the panel.
+    @Published var focusedApp: String?
     /// Device shown in the Battery Lifetime Data window: `AdvancedTarget.mac` or a UDID.
     @Published var lifetimeTarget: String = AdvancedTarget.mac
 }

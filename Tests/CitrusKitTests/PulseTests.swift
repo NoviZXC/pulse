@@ -428,3 +428,47 @@ import Testing
         }
     }
 }
+
+@Suite struct AttentionTests {
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+
+    private func items(failures: [String] = [], advice: [BatteryAdvice] = [],
+                       blockers: [SleepBlocker] = [], events: [ProcessEvent] = [],
+                       ignored: Set<String> = [], limit: Int = 5) -> [AttentionItem] {
+        Attention.items(failures: failures, advice: advice, blockers: blockers.map { ($0, "detail") },
+                        events: events, ignoredApps: ignored, name: { ($0 as NSString).lastPathComponent },
+                        now: now, limit: limit)
+    }
+
+    @Test func mostSevereFirstThenNewest() {
+        let result = items(failures: ["Permanent failure"],
+                           advice: [BatteryAdvice(level: .info, message: "fyi"),
+                                    BatteryAdvice(level: .caution, message: "Charger too weak")],
+                           blockers: [SleepBlocker(owner: "/Music", since: now.addingTimeInterval(-60))],
+                           events: [ProcessEvent(date: now.addingTimeInterval(-600), app: "/Xcode",
+                                                 kind: .sustainedCPU, value: 2),
+                                    ProcessEvent(date: now.addingTimeInterval(-60), app: "/Safari",
+                                                 kind: .batteryEnergy, value: 4)])
+        #expect(result.map(\.title) == ["Permanent failure", "Charger too weak", "Safari drew 4.0 W on battery",
+                                         "Xcode used 2.0 cores for a while", "Music is preventing sleep"])
+        #expect(result.last?.destination == .activity(app: "/Music"))
+    }
+
+    @Test func leavesOutQuietOldIgnoredAndRepeatedEvents() {
+        let result = items(events: [
+            ProcessEvent(date: now.addingTimeInterval(-60), app: "/A", kind: .spike, value: 3),
+            ProcessEvent(date: now.addingTimeInterval(-60), app: "/A", kind: .systemReport, value: 0.5),
+            ProcessEvent(date: now.addingTimeInterval(-2 * 86_400), app: "/B", kind: .sustainedCPU, value: 2),
+            ProcessEvent(date: now.addingTimeInterval(-60), app: "/C", kind: .sustainedCPU, value: 2),
+            ProcessEvent(date: now.addingTimeInterval(-60), app: "/D", kind: .sustainedCPU, value: 3),
+            ProcessEvent(date: now.addingTimeInterval(-120), app: "/D", kind: .sustainedCPU, value: 2),
+        ], ignored: ["/C"])
+        #expect(result.map(\.title) == ["D used 3.0 cores for a while"])
+    }
+
+    @Test func keepsToTheLimit() {
+        let failures = (1...8).map { "Failure \($0)" }
+        #expect(items(failures: failures, limit: 4).count == 4)
+        #expect(items().isEmpty)
+    }
+}
