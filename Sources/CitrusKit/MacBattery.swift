@@ -195,6 +195,26 @@ public struct MacBatterySnapshot: Sendable, Equatable {
             && (notChargingReason ?? 0) & Self.pausedBySystemChargingSettings != 0
     }
 
+    /// Plugged in but not charging because a charge limit, Optimized Battery
+    /// Charging or a third-party limiter is holding the charge below full: what
+    /// macOS's Battery menu calls "Charging On Hold", and draws with a bolt.
+    public func isChargingOnHold(limit: ChargeLimitStatus?) -> Bool {
+        guard isExternalPowerConnected, !isCharging else { return false }
+        if isChargingPausedBySettings { return true }
+        guard let limit, limit.isLimiting else { return false }
+        let fraction = chargeFraction(style: .apple) ?? 1
+        guard fraction < 0.995 else { return false }
+        // With a known limit, only at it: further below, an adapter too weak for
+        // the load is what stops charging, and macOS shows the plug.
+        if let percent = limit.fixedLimitPercent {
+            return fraction >= Double(percent) / 100 - Self.onHoldTolerance
+        }
+        return true
+    }
+
+    /// How far under a known limit the charge can sit while still held by it.
+    static let onHoldTolerance = 0.03
+
     /// macOS is still working out the time until empty or full, whichever applies.
     public var isCalculatingTimeRemaining: Bool {
         if isCharging { return powerSource?.isCalculatingTimeToFull ?? false }

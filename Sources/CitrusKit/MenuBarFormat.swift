@@ -44,9 +44,26 @@ public enum MenuBarToken: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// When the menu bar shows the charge percentage.
+public enum ChargeVisibility: String, CaseIterable, Sendable {
+    case always, pluggedIn, onBattery
+
+    public func shows(pluggedIn: Bool) -> Bool {
+        switch self {
+        case .always: true
+        case .pluggedIn: pluggedIn
+        case .onBattery: !pluggedIn
+        }
+    }
+}
+
 /// Values available to the menu bar text.
 public struct MenuBarValues: Sendable, Equatable {
     public var chargeFraction: Double?
+    /// The charge is shown as a share of the charge limit, marked "100·%".
+    public var chargeIsRelative: Bool = false
+    /// False hides the charge token, as chosen with `ChargeVisibility`.
+    public var showsCharge: Bool = true
     public var cycleCount: Int?
     public var temperatureText: String?
     public var healthFraction: Double?
@@ -83,9 +100,11 @@ public enum MenuBarFormatter {
     /// token with nothing to show is left out along with a space beside it.
     public static func render(_ format: String, values v: MenuBarValues) -> String {
         var text = format
+        var removed = false
         for token in MenuBarToken.allCases where text.contains(token.rawValue) {
             let value = value(for: token, in: v) ?? "–"
             if value.isEmpty {
+                removed = true
                 for spaced in [" " + token.rawValue, token.rawValue + " ", token.rawValue] {
                     text = text.replacingOccurrences(of: spaced, with: "")
                 }
@@ -93,13 +112,29 @@ public enum MenuBarFormatter {
                 text = text.replacingOccurrences(of: token.rawValue, with: value)
             }
         }
+        if removed { text = dropStraySeparators(text) }
         return text.trimmingCharacters(in: .whitespaces)
+    }
+
+    static let separators: Set<String> = ["·", "•", "|", "/", "-", "–", "—"]
+
+    /// After a token is left out, a separator that was beside it can end up at
+    /// either end or next to another ("· 6.4 W"): those go.
+    static func dropStraySeparators(_ text: String) -> String {
+        var words: [String] = []
+        for word in text.split(separator: " ").map(String.init) {
+            if separators.contains(word), words.last.map(separators.contains) ?? true { continue }
+            words.append(word)
+        }
+        while let last = words.last, separators.contains(last) { words.removeLast() }
+        return words.joined(separator: " ")
     }
 
     static func value(for token: MenuBarToken, in v: MenuBarValues) -> String? {
         switch token {
         case .charge:
-            return v.chargeFraction.map { "\(Int(($0 * 100).rounded()))%" }
+            guard v.showsCharge else { return "" }
+            return v.chargeFraction.map { "\(Int(($0 * 100).rounded()))\(v.chargeIsRelative ? "·" : "")%" }
         case .cycles:
             return v.cycleCount.map(String.init)
         case .temperature:

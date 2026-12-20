@@ -35,8 +35,10 @@ enum PreferenceKey {
     static let alertDeviceChargePercent = "alertDeviceChargePercent"
     static let showDevicesInMenuBar = "showDevicesInMenuBar"
     static let chargeRelativeToLimit = "chargeRelativeToLimit"
+    static let chargeVisibility = "chargeVisibility"
 
     static let processPeriod = "processPeriod"
+    static let thermalPeriod = "thermalPeriod"
     static let processAlertsEnabled = "processAlertsEnabled"
     static let processIgnoredApps = "processIgnoredApps"
     static let processCPUCores = "processCPUCores"

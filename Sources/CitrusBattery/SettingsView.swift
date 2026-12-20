@@ -126,6 +126,7 @@ private struct MenuBarSettings: View {
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
     @AppStorage(PreferenceKey.chargeRelativeToLimit) private var relativeToLimit = false
+    @AppStorage(PreferenceKey.chargeVisibility) private var chargeVisibility = ChargeVisibility.always
     @ViewState private var openAtLogin = LaunchAtLogin.isEnabled
     @ViewState private var loginError: String?
     /// The side to restore when the icon is turned back on.
@@ -213,6 +214,12 @@ private struct MenuBarSettings: View {
             Section {
                 Toggle("Show battery icon", isOn: showIcon)
                     .disabled(shownTokens.isEmpty)
+                Picker("Show charge %", selection: $chargeVisibility) {
+                    Text("Always").tag(ChargeVisibility.always)
+                    Text("Only when plugged in").tag(ChargeVisibility.pluggedIn)
+                    Text("Only on battery").tag(ChargeVisibility.onBattery)
+                }
+                .help("Applies to Charge % in the menu bar text and to the percentage inside the icon.")
                 if showsIcon {
                     if SystemBatteryIcon.isAvailable {
                         Toggle("Show percentage inside the icon", isOn: $percentInIcon)

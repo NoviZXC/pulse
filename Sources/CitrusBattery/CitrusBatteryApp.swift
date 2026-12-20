@@ -232,7 +232,7 @@ enum DiagnosticDump {
 
         let power = PowerReadings.read()
         print("System power: \(fmt(power.systemWatts)) W  adapter: \(fmt(power.adapterWatts)) W  "
-            + "(\(fmt(power.adapterVolts)) V × \(fmt(power.adapterAmps)) A)  CPU: \(fmt(power.cpuTemperatureCelsius)) °C")
+            + "(\(fmt(power.adapterVolts)) V × \(fmt(power.adapterAmps)) A)  CPU: \(fmt(ThermalReader.shared.read().cpuCelsius ?? power.cpuTemperatureCelsius)) °C")
 
         guard let b = MacBatteryReader.read() else {
             print("No battery found")
@@ -312,9 +312,13 @@ enum Snapshot {
             let store = try? HistoryStore()
             let trend = (try? store?.entries(deviceSerial: serial)).flatMap { HealthForecast.trend(entries: $0) }
             let since = Date().addingTimeInterval(-PowerTimeline.retention)
+            let thermalStore = try? ProcessStore()
             view = AnyView(MacDetailContent(trend: trend, sleepSessions: (try? store?.sleepSessions()) ?? [],
                                             powerMinutes: (try? store?.powerMinutes(since: since)) ?? [],
-                                            sleepPeriods: (try? store?.sleepPeriods(since: since)) ?? [])
+                                            sleepPeriods: (try? store?.sleepPeriods(since: since)) ?? [],
+                                            thermalStore: thermalStore,
+                                            preloadedThermal: (try? thermalStore?.thermalSeries(
+                                                since: Date().addingTimeInterval(-3600), bucket: 60)) ?? [])
                 .environmentObject(monitor)
                 .environmentObject(Navigator())
                 .frame(width: 720)

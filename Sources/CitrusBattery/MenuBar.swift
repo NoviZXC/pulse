@@ -5,8 +5,8 @@ import SwiftUI
 extension BatteryMonitor {
     /// Values for the menu bar text, using the user's display preferences.
     func menuBarValues(temperatureUnit: TemperatureUnit, capacityStyle: CapacityStyle,
-                       relativeToLimit: Bool = false) -> MenuBarValues {
-        MenuBarValues(
+                       relativeToLimit: Bool = false, chargeVisibility: ChargeVisibility = .always) -> MenuBarValues {
+        var values = MenuBarValues(
             chargeFraction: menuBarChargeFraction(style: capacityStyle, relativeToLimit: relativeToLimit),
             cycleCount: battery?.cycleCount,
             temperatureText: battery?.temperatureCelsius.map(temperatureUnit.format(celsius:)),
@@ -20,6 +20,9 @@ extension BatteryMonitor {
             batteryWatts: battery?.batteryPowerWatts,
             chargerWatts: battery?.adapter?.watts
         )
+        values.chargeIsRelative = relativeToLimit && chargeLimit?.fixedLimitPercent != nil
+        values.showsCharge = chargeVisibility.shows(pluggedIn: battery?.isExternalPowerConnected ?? false)
+        return values
     }
 
     /// The charge the menu bar shows: as a share of the charge limit when the
@@ -36,7 +39,8 @@ struct MenuBarLabel: View {
     @EnvironmentObject private var monitor: BatteryMonitor
     @AppStorage(PreferenceKey.menuBarFormat) private var format = MenuBarToken.defaultFormat
     @AppStorage(PreferenceKey.batterySymbol) private var symbolPosition = BatterySymbolPosition.left
-    @AppStorage(PreferenceKey.batteryPercentInIcon) private var percentInIcon = false
+    @AppStorage(PreferenceKey.batteryPercentInIcon) private var percentInIconSetting = false
+    @AppStorage(PreferenceKey.chargeVisibility) private var chargeVisibility = ChargeVisibility.always
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
     @AppStorage(PreferenceKey.lowPowerIndicator) private var lowPowerIndicator = LowPowerIndicator.yellow
@@ -57,7 +61,7 @@ struct MenuBarLabel: View {
         let style = self.style
         let text = MenuBarFormatter.render(
             format, values: monitor.menuBarValues(temperatureUnit: temperatureUnit, capacityStyle: capacityStyle,
-                                                  relativeToLimit: relativeToLimit))
+                                                  relativeToLimit: relativeToLimit, chargeVisibility: chargeVisibility))
         let coloured = style.fill != .none || (style.showsLeaf && leafUsesColour)
         let ink = coloured ? MenuBarInk.current(inMenuBar: inMenuBar) : nil
         // The battery is read every few seconds but what's shown changes far less
@@ -67,12 +71,27 @@ struct MenuBarLabel: View {
             text: text, symbolPosition: symbolPosition, percentInIcon: percentInIcon, style: style,
             leafColour: style.showsLeaf && leafUsesColour ? leafColour : nil, ink: ink?.description,
             level: battery.map { _ in Int(((iconLevel ?? 0) * 1000).rounded()) },
-            charging: battery?.isCharging ?? false, pluggedIn: battery?.isExternalPowerConnected ?? false,
-            fallbackSymbol: SystemBatteryIcon.isAvailable ? nil : Self.symbolName(for: battery, level: iconLevel),
+            charging: iconCharging, pluggedIn: battery?.isExternalPowerConnected ?? false,
+            fallbackSymbol: SystemBatteryIcon.isAvailable ? nil
+                : Self.symbolName(for: battery, level: iconLevel, charging: iconCharging),
             scale: NSScreen.main?.backingScaleFactor ?? 2)
         Image(nsImage: MenuBarImageCache.image(for: key) {
             Self.render(content(style, text: text, ink: ink), template: !coloured)
         })
+    }
+
+    /// The percentage inside the icon, when chosen and allowed by the
+    /// plugged-in/on-battery setting, like the text's.
+    private var percentInIcon: Bool {
+        percentInIconSetting
+            && chargeVisibility.shows(pluggedIn: monitor.battery?.isExternalPowerConnected ?? false)
+    }
+
+    /// Whether the icon shows the bolt: while charging, and, as macOS's own icon
+    /// does, while a charge limit holds the charge ("Charging On Hold").
+    private var iconCharging: Bool {
+        guard let battery = monitor.battery else { return false }
+        return battery.isCharging || battery.isChargingOnHold(limit: monitor.chargeLimit)
     }
 
     /// The icon's fill, following the charge-limit setting like the text.
@@ -89,7 +108,7 @@ struct MenuBarLabel: View {
     private func content(_ style: MenuBarIconStyle, text: String, ink: NSColor?) -> some View {
         let showsIcon = symbolPosition != .none || text.isEmpty
         let iconHasMark = Self.iconHasMark(
-            percentInIcon: percentInIcon, charging: monitor.battery?.isCharging ?? false,
+            percentInIcon: percentInIcon, charging: iconCharging,
             pluggedIn: monitor.battery?.isExternalPowerConnected ?? false,
             systemIcon: SystemBatteryIcon.isAvailable)
         let leafOnIcon = style.showsLeaf && style.leafOnIcon && showsIcon && !iconHasMark
@@ -97,7 +116,8 @@ struct MenuBarLabel: View {
             ? StoredColour.color(leafColour) : ink.map(Color.init(nsColor:)) ?? .black
         let iconGroup = HStack(spacing: 2) {
             if showsIcon {
-                let icon = Self.icon(for: monitor.battery, level: iconLevel, showingPercentage: percentInIcon,
+                let icon = Self.icon(for: monitor.battery, level: iconLevel, charging: iconCharging,
+                                     showingPercentage: percentInIcon,
                                      colour: ink == nil ? .none : style.fill, ink: ink)
                 if leafOnIcon {
                     Self.withLeaf(icon, leafStyle: leafStyle)
@@ -192,20 +212,22 @@ struct MenuBarLabel: View {
     /// With `showingPercentage`, the charge is written inside it, as macOS can.
     /// With `ink`, everything but a coloured fill is drawn in it rather than as a template.
     /// `level` overrides the battery's own charge (see `menuBarChargeFraction`).
-    static func icon(for battery: MacBatterySnapshot?, level: Double? = nil, showingPercentage: Bool = false,
+    /// `charging` overrides whether the bolt shows (see `iconCharging`).
+    static func icon(for battery: MacBatterySnapshot?, level: Double? = nil, charging: Bool? = nil,
+                     showingPercentage: Bool = false,
                      colour: SystemBatteryIcon.Colour = .none, ink: NSColor? = nil) -> Image {
         if let battery, let image = SystemBatteryIcon.image(
-            level: level ?? battery.chargeFraction(style: .apple) ?? 0, charging: battery.isCharging,
+            level: level ?? battery.chargeFraction(style: .apple) ?? 0, charging: charging ?? battery.isCharging,
             pluggedIn: battery.isExternalPowerConnected, showingPercentage: showingPercentage,
             colour: colour, ink: ink) {
             return Image(nsImage: image)
         }
-        return Image(systemName: symbolName(for: battery, level: level))
+        return Image(systemName: symbolName(for: battery, level: level, charging: charging))
     }
 
-    static func symbolName(for battery: MacBatterySnapshot?, level: Double? = nil) -> String {
+    static func symbolName(for battery: MacBatterySnapshot?, level: Double? = nil, charging: Bool? = nil) -> String {
         guard let battery else { return "powerplug" }
-        if battery.isCharging { return "battery.100percent.bolt" }
+        if charging ?? battery.isCharging { return "battery.100percent.bolt" }
         switch level ?? battery.chargeFraction(style: .apple) ?? 0 {
         case 0.88...: return "battery.100percent"
         case 0.63..<0.88: return "battery.75percent"
@@ -419,6 +441,9 @@ struct MenuBarPanel: View {
                 MenuSectionHeader("Details")
                 ValueRow("Cycles", battery.cycleCount.map(String.init))
                 ValueRow("Temperature", battery.temperatureCelsius.map(temperatureUnit.format(celsius:)))
+                if monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil {
+                    FanRow(thermal: monitor.thermal, unit: temperatureUnit)
+                }
                 ValueRow("System usage", monitor.displayedSystemWatts.map { String(format: "%.1f W", $0) })
                 let flow = BatteryFlow.describe(battery)
                 ValueRow(flow.title, flow.value)
@@ -452,6 +477,10 @@ struct MenuBarPanel: View {
                 Text("No battery found")
                     .foregroundStyle(.secondary)
                     .menuRowPadding()
+                if monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil {
+                    MenuSeparator()
+                    FanRow(thermal: monitor.thermal, unit: temperatureUnit)
+                }
             }
 
             if showDevices, !iosDevices.devices.isEmpty {
@@ -523,7 +552,7 @@ struct MenuBarPanel: View {
         var parts = ["Power Source: \(source)"]
         if battery.isExternalPowerConnected && !battery.isCharging {
             // As macOS's Battery menu puts it when a limit is holding the charge.
-            if isChargingOnHold(battery) {
+            if battery.isChargingOnHold(limit: monitor.chargeLimit) {
                 parts.append("Charging On Hold")
             } else if battery.isFullyCharged {
                 parts.append("Fully Charged")
@@ -534,15 +563,6 @@ struct MenuBarPanel: View {
             parts.append("\(DurationFormat.readable(minutes)) \(battery.isCharging ? "until full" : "left")")
         }
         return parts.joined(separator: " · ")
-    }
-
-    /// Plugged in but not charging because a charge limit, Optimized Battery
-    /// Charging or a third-party limiter is holding the charge below full.
-    private func isChargingOnHold(_ battery: MacBatterySnapshot) -> Bool {
-        guard battery.isExternalPowerConnected, !battery.isCharging else { return false }
-        if battery.isChargingPausedBySettings { return true }
-        guard monitor.chargeLimit?.isLimiting == true else { return false }
-        return (battery.chargeFraction(style: .apple) ?? 1) < 0.995
     }
 
     /// Closes the panel once an action is chosen. Closing its window directly would
@@ -595,6 +615,61 @@ private struct MenuMeter: View {
             .frame(height: 6)
         }
         .menuRowPadding(vertical: 5)
+    }
+}
+
+/// The fan's speed on a bar from its minimum to its maximum, beside the CPU
+/// temperature that drives it. Macs without a fan show the temperature alone.
+private struct FanRow: View {
+    let thermal: ThermalSnapshot
+    let unit: TemperatureUnit
+
+    var body: some View {
+        if let fan = thermal.fan {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Fan")
+                    Spacer(minLength: 12)
+                    Text(value(fan))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.12))
+                        Capsule().fill(tint(fan.fractionOfRange))
+                            .frame(width: max(6, proxy.size.width * fan.fractionOfRange))
+                    }
+                }
+                .frame(height: 6)
+                HStack {
+                    Text(Self.rpm(fan.minimumRPM))
+                    Spacer()
+                    Text(Self.rpm(fan.maximumRPM))
+                }
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(.tertiary)
+            }
+            .menuRowPadding(vertical: 5)
+        } else if let celsius = thermal.cpuCelsius {
+            ValueRow("CPU Temperature", unit.format(celsius: celsius))
+        }
+    }
+
+    private func value(_ fan: FanReading) -> String {
+        let speed = "\(Self.rpm(fan.rpm)) rpm"
+        guard let celsius = thermal.cpuCelsius else { return speed }
+        return "\(speed) · CPU \(unit.format(celsius: celsius))"
+    }
+
+    static func rpm(_ value: Double) -> String { ThermalCard.rpm(value) }
+
+    private func tint(_ fraction: Double) -> Color {
+        switch fraction {
+        case ..<0.4: .green
+        case ..<0.75: .orange
+        default: .red
+        }
     }
 }
 
