@@ -69,7 +69,7 @@ private struct GeneralSettings: View {
                     }
                 }
             } footer: {
-                SettingsNote("Used everywhere Citrus Battery shows a temperature.")
+                SettingsNote("Used everywhere Pulse shows a temperature.")
             }
         }
     }
@@ -130,16 +130,16 @@ private struct MenuBarSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Show Citrus Battery in the menu bar", isOn: $showInMenuBar)
+                Toggle("Show Pulse in the menu bar", isOn: $showInMenuBar)
                 Toggle("Show Dock icon", isOn: $showDockIcon)
                     .disabled(!showInMenuBar)
-                    .help("Hide the Dock icon to run Citrus Battery from the menu bar only.")
+                    .help("Hide the Dock icon to run Pulse from the menu bar only.")
                 Toggle("Open at login", isOn: $openAtLogin)
                     .onChange(of: openAtLogin) { enabled in
                         do {
                             try LaunchAtLogin.set(enabled)
                             loginError = LaunchAtLogin.needsApproval
-                                ? "Allow Citrus Battery in System Settings → General → Login Items." : nil
+                                ? "Allow Pulse in System Settings → General → Login Items." : nil
                         } catch {
                             loginError = "Couldn't change the login item: \(error.localizedDescription)"
                         }
@@ -147,7 +147,7 @@ private struct MenuBarSettings: View {
                 if openAtLogin {
                     Toggle(showInMenuBar ? "Start in the menu bar, without opening the window"
                                          : "Start with the window minimised", isOn: $startHiddenAtLogin)
-                        .help("Applies when Citrus Battery opens at login, such as after a restart.")
+                        .help("Applies when Pulse opens at login, such as after a restart.")
                 }
             } footer: {
                 if let loginError {
@@ -312,8 +312,8 @@ private struct NotificationSettings: View {
             if !notifier.isAvailable || notifier.authorization == .denied {
                 Section {
                     Text(notifier.isAvailable
-                         ? "Notifications are turned off for Citrus Battery in System Settings."
-                         : "Notifications need Citrus Battery to run as an app (build it with scripts/build-app.sh).")
+                         ? "Notifications are turned off for Pulse in System Settings."
+                         : "Notifications need Pulse to run as an app (build it with scripts/build-app.sh).")
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -434,7 +434,7 @@ private struct UpdateSettings: View {
                 // with no windows until there's an update to look at.
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Citrus Battery \(version)")
+                        Text("Pulse \(version)")
                         statusLine
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -463,7 +463,7 @@ private struct UpdateSettings: View {
                     set: { enabled in updater.setAutomaticallyDownloadsUpdates(enabled) }))
                     .disabled(!updater.automaticallyChecksForUpdates)
             } footer: {
-                SettingsNote("Checks GitHub once a day. Automatic updates install when you quit Citrus Battery.")
+                SettingsNote("Checks GitHub once a day. Automatic updates install when you quit Pulse.")
             }
             .disabled(!updater.isAvailable)
         }

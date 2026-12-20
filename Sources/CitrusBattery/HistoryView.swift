@@ -65,7 +65,7 @@ struct HistoryView: View {
             Text("This can't be undone.")
         }
         .fileExporter(isPresented: $exporting, document: exportDocument,
-                      contentType: .json, defaultFilename: "Citrus Battery History") { result in
+                      contentType: .json, defaultFilename: "Pulse History") { result in
             if case let .failure(error) = result { history.reportError(error.localizedDescription) }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in

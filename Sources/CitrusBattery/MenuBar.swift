@@ -448,7 +448,7 @@ struct MenuBarPanel: View {
             }
 
             MenuSeparator()
-            PanelButton("Open Citrus Battery") { show(.thisMac) }
+            PanelButton("Open Pulse") { show(.thisMac) }
             PanelButton("History…") { show(.history) }
             MenuSeparator()
             PanelButton("Battery Settings…") {
@@ -462,7 +462,7 @@ struct MenuBarPanel: View {
             }
             .disabled(!updater.canCheckForUpdates)
             MenuSeparator()
-            PanelButton("Quit Citrus Battery") { NSApp.terminate(nil) }
+            PanelButton("Quit Pulse") { NSApp.terminate(nil) }
         }
         .font(.system(size: 13))
         .padding(.horizontal, 6)

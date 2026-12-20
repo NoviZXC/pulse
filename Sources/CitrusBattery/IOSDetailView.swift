@@ -111,10 +111,10 @@ struct IOSDetailContent: View {
             ("Trust required", "lock.shield",
              "Unlock the device and tap Trust when it asks whether to trust this computer.")
         case .locked:
-            ("Device locked", "lock.fill", "Unlock the device so Citrus Battery can read it.")
+            ("Device locked", "lock.fill", "Unlock the device so Pulse can read it.")
         case .unavailable:
             ("Couldn't read the device", "exclamationmark.triangle",
-             "Citrus Battery will try again shortly. Reconnecting the cable can help.")
+             "Pulse will try again shortly. Reconnecting the cable can help.")
         case .disconnected where device.snapshot != nil:
             ("Disconnected", "cable.connector.slash",
              "Showing the last reading. Connect the device again to update it.")

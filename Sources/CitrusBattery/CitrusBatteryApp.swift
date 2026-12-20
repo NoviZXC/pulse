@@ -154,7 +154,7 @@ struct CitrusBatteryApp: App {
     var body: some Scene {
         // A single window: reopening (e.g. from the menu bar) brings it forward
         // instead of creating another copy.
-        Window("Citrus Battery", id: "main") {
+        Window("Pulse", id: "main") {
             ReleasedWhenClosed {
                 ContentView()
                     .environmentObject(monitor)
@@ -210,7 +210,7 @@ enum DiagnosticDump {
     static func report() -> String {
         var lines: [String] = []
         let bundle = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development build"
-        lines.append("Citrus Battery \(bundle)")
+        lines.append("Pulse \(bundle)")
         capture { lines.append($0) }
         return lines.joined(separator: "\n")
     }

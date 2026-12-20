@@ -88,7 +88,7 @@ struct PowerChart: View {
         let hasCharge = bars.contains { $0.chargePercent != nil }
         let hasCharging = bars.contains { $0.onAdapter }
         if bars.isEmpty && sleeps.isEmpty {
-            placeholder("No readings in the last \(period.label) yet. Citrus Battery records power "
+            placeholder("No readings in the last \(period.label) yet. Pulse records power "
                 + "while it's running and keeps 30 days.")
         } else {
             readout(bars: bars, sleeps: sleeps, wakes: wakes, span: span)

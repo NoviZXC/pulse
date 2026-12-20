@@ -24,7 +24,7 @@ struct SleepView: View {
             Divider()
             if history.sleepSessions.isEmpty {
                 emptyState(title: "No sleeps measured yet",
-                           message: "Citrus Battery measures each sleep of \(minimumMinutes) minutes or more on "
+                           message: "Pulse measures each sleep of \(minimumMinutes) minutes or more on "
                                + "battery. Shorter ones are too brief for the battery gauge to show the loss.")
             } else if sessions.isEmpty {
                 emptyState(title: "No sleeps in this period",

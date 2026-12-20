@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Citrus Battery.app into ./dist. Works with Xcode or just the Command Line Tools.
+# Builds Pulse.app (a fork of Citrus Battery) into ./dist. Works with Xcode or just the Command Line Tools.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -10,7 +10,7 @@ if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?$ ]];
     exit 1
 fi
 BUILD="${BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
-APP="dist/Citrus Battery.app"
+APP="dist/Pulse.app"
 
 # The app icon is rendered from assets/icon.svg with rsvg-convert. Without it
 # (Homebrew has no prebuilt librsvg for Intel Macs), the committed
@@ -128,17 +128,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Citrus Battery</string>
-    <key>CFBundleDisplayName</key><string>Citrus Battery</string>
-    <key>CFBundleIdentifier</key><string>org.citrusbattery.CitrusBattery</string>
+    <key>CFBundleName</key><string>Pulse</string>
+    <key>CFBundleDisplayName</key><string>Pulse</string>
+    <key>CFBundleIdentifier</key><string>io.github.novizxc.Pulse</string>
     <key>CFBundleExecutable</key><string>CitrusBattery</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${VERSION}</string>
     <key>CitrusBuildNumber</key><string>${BUILD}</string>
-    <key>SUFeedURL</key><string>https://github.com/citrus-apps/citrus-battery/releases/latest/download/appcast-$(uname -m).xml</string>
-    <key>SUPublicEDKey</key><string>$(cat assets/update-public-key.txt)</string>
     <key>SUVerifyUpdateBeforeExtraction</key><true/>
     <key>SURequireSignedFeed</key><true/>
     <key>SUEnableSystemProfiling</key><false/>
@@ -146,15 +144,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Citrus Battery finds iPhones and iPads on your network to read their battery when they're connected over Wi-Fi.</string>
+    <string>Pulse finds iPhones and iPads on your network to read their battery when they're connected over Wi-Fi.</string>
     <key>CFBundleURLTypes</key>
     <array><dict>
-        <key>CFBundleURLName</key><string>org.citrusbattery.CitrusBattery</string>
-        <key>CFBundleURLSchemes</key><array><string>citrusbattery</string></array>
+        <key>CFBundleURLName</key><string>io.github.novizxc.Pulse</string>
+        <key>CFBundleURLSchemes</key><array><string>pulse</string></array>
     </dict></array>
     <key>NSBonjourServices</key>
     <array><string>_apple-mobdev2._tcp</string></array>
-    <key>NSHumanReadableCopyright</key><string>Free software under the GNU GPL v3.</string>
+    <key>NSHumanReadableCopyright</key><string>Free software under the GNU GPL v3. Based on Citrus Battery by Citrus Apps.</string>
 </dict>
 </plist>
 PLIST
