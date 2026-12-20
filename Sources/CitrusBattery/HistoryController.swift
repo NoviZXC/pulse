@@ -457,10 +457,8 @@ final class HistoryController: ObservableObject {
             lastSystemLogCheck = Date()
             importSystemLogIfDue()
         }
-        if Date().timeIntervalSince(lastEnergyReading) >= 60 {
-            lastEnergyReading = Date()
-            recordAppEnergy()
-        }
+        // Per-app energy is recorded by the process monitor (processes.sqlite);
+        // the history's own app totals fed the retired Energy by App card.
         guard let watts = power.systemWatts else { return }
         let battery = monitor?.battery
         let charge = battery?.powerSource?.chargePercent

@@ -52,24 +52,28 @@ struct ActivityView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { TimeRangeControl(supported: Self.ranges) }
             ToolbarItem {
-                Toggle(isOn: $batteryOnly) { Label("On Battery Only", systemImage: "battery.50percent") }
+                Toggle(isOn: Binding(get: { filtersBattery }, set: { batteryOnly = $0 })) {
+                    Label("On Battery Only", systemImage: "battery.50percent")
+                }
                     .disabled(source == .hours)
                     .help(source == .hours ? "Readings on battery are kept for 7 days"
                                            : "Count only what apps used while on battery")
+            }
+            ToolbarItem {
+                Button { showsInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
+                    .help("Show or hide the app's details (⌥⌘I)")
             }
         }
         .inspector(isPresented: $showsInspector) {
             ActivityInspector(app: selected, points: points, events: selected.map { app in events.filter { $0.app == app } } ?? events,
                               period: period, ignored: ignored.contains(selected ?? ""), toggleIgnored: toggleIgnored)
                 .inspectorColumnWidth(min: 240, ideal: 280, max: 400)
-                .toolbar {
-                    ToolbarItem {
-                        Button { showsInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
-                            .help("Show or hide the app's details")
-                    }
-                }
         }
         .onAppear(perform: takeFocusedApp)
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            let saved = Set(UserDefaults.standard.processIgnoredApps)
+            if saved != ignored { ignored = saved }
+        }
         .onChange(of: navigator.focusedApp) { _, _ in takeFocusedApp() }
         .task(id: TaskKey(period: period, selected: selected, batteryOnly: filtersBattery,
                           revision: processes.revision / 3)) { await reload() }
@@ -159,9 +163,12 @@ struct ActivityView: View {
         loaded = true
     }
 
+    /// From the saved list, not this view's copy: Settings may have changed it.
     private func toggleIgnored(_ app: String) {
-        if ignored.contains(app) { ignored.remove(app) } else { ignored.insert(app) }
-        UserDefaults.standard.processIgnoredApps = ignored.sorted()
+        var saved = Set(UserDefaults.standard.processIgnoredApps)
+        if saved.contains(app) { saved.remove(app) } else { saved.insert(app) }
+        UserDefaults.standard.processIgnoredApps = saved.sorted()
+        ignored = saved
     }
 
 }
@@ -188,15 +195,7 @@ enum EventText {
         }
     }
 
-    static func symbol(_ kind: ProcessEvent.Kind) -> String {
-        switch kind {
-        case .sustainedCPU: "cpu"
-        case .batteryEnergy: "battery.25percent"
-        case .sleepBlock: "moon.zzz"
-        case .spike: "waveform.path.ecg"
-        case .systemReport: "doc.text.magnifyingglass"
-        }
-    }
+    static func symbol(_ kind: ProcessEvent.Kind) -> String { Attention.symbol(kind) }
 
     static func colour(_ kind: ProcessEvent.Kind) -> Color {
         switch kind {

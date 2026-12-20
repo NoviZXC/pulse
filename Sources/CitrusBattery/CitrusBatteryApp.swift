@@ -210,6 +210,7 @@ struct CitrusBatteryApp: App {
             MenuBarPanel()
                 .environmentObject(monitor)
                 .environmentObject(processes)
+                .environmentObject(history)
                 .environmentObject(navigator)
                 .environmentObject(iosDevices)
                 .environmentObject(appDelegate.updater)
@@ -313,6 +314,9 @@ enum Snapshot {
                 }
                 MenuBarPanel()
                     .environmentObject(ProcessMonitorController(battery: monitor, store: try? ProcessStore()))
+                    // In memory: the snapshot never writes to the real history.
+                    .environmentObject(HistoryController(monitor: monitor, iosDevices: IOSDeviceMonitor(),
+                                                         store: try? HistoryStore(url: nil)))
                     .environmentObject(AppUpdater())
                     .environmentObject(IOSDeviceMonitor())
             }

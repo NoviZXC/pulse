@@ -428,6 +428,8 @@ struct MenuBarPanel: View {
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
     @EnvironmentObject private var processes: ProcessMonitorController
+    @EnvironmentObject private var history: HistoryController
+    @StateObject private var energy = SignificantEnergyMonitor()
     @StateObject private var sleepBlockers = SleepBlockerMonitor()
     @ViewState private var events: [ProcessEvent] = []
 
@@ -458,6 +460,13 @@ struct MenuBarPanel: View {
                     FanRow(thermal: monitor.thermal, unit: temperatureUnit)
                 }
                 attentionBlock
+                // macOS's own list, which Pulse's rules don't replace: it flags
+                // apps by Energy Impact, with no threshold to cross.
+                if let apps = energy.apps, !apps.isEmpty {
+                    MenuSeparator()
+                    MenuSectionHeader("Using Significant Energy")
+                    ForEach(apps) { EnergyAppRow(app: $0) }
+                }
             } else {
                 Text(monitor.marketingName ?? "This Mac")
                     .font(.system(size: 13, weight: .semibold))
@@ -510,15 +519,22 @@ struct MenuBarPanel: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 8)
         .frame(width: 300)
-        .onAppear { sleepBlockers.start() }
-        .onDisappear { sleepBlockers.stop() }
+        .onAppear {
+            energy.start()
+            sleepBlockers.start()
+        }
+        .onDisappear {
+            energy.stop()
+            sleepBlockers.stop()
+        }
         .task(id: processes.revision / 6) { await loadEvents() }
     }
 
     /// What needs a look, as on the Overview page; at most four.
     @ViewBuilder
     private var attentionBlock: some View {
-        let items = MacAttention.items(monitor: monitor, blockers: sleepBlockers.blockers, events: events, limit: 4)
+        let items = MacAttention.items(monitor: monitor, sleeps: history.sleepSessions,
+                                       blockers: sleepBlockers.blockers, events: events, limit: 4)
         if !items.isEmpty {
             MenuSeparator()
             MenuSectionHeader("Needs Attention")
@@ -770,6 +786,66 @@ private struct DevicePanelRow: View {
         }
     }
 }
+
+/// Polls macOS's "Using Significant Energy" list while the panel is open, as
+/// macOS's own battery menu does.
+@MainActor
+final class SignificantEnergyMonitor: ObservableObject {
+    /// Nil until the first reading, or when macOS doesn't provide the list.
+    @Published private(set) var apps: [SignificantEnergyApp]?
+    private var timer: Timer?
+
+    func start() {
+        refresh()
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    #if DEBUG
+    /// Fictional apps for the README screenshots, in place of this Mac's own.
+    static var sample: [SignificantEnergyApp]?
+    #endif
+
+    private func refresh() {
+        #if DEBUG
+        if let sample = Self.sample {
+            apps = sample
+            return
+        }
+        #endif
+        Task.detached(priority: .utility) {
+            let apps = SignificantEnergy.read()
+            await MainActor.run { [weak self] in self?.apps = apps }
+        }
+    }
+}
+
+/// One app in "Using Significant Energy": its icon and name, as in macOS's menu.
+private struct EnergyAppRow: View {
+    let app: SignificantEnergyApp
+
+    var body: some View {
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleIdentifier)
+        HStack(spacing: 8) {
+            Image(nsImage: url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+                ?? NSWorkspace.shared.icon(for: .applicationBundle))
+                .resizable()
+                .frame(width: 18, height: 18)
+            Text(app.displayName ?? url.map { FileManager.default.displayName(atPath: $0.path) }
+                .map { $0.hasSuffix(".app") ? String($0.dropLast(4)) : $0 } ?? app.bundleIdentifier)
+                .lineLimit(1)
+        }
+        .menuRowPadding()
+    }
+}
+
 
 /// A full-width menu item with the hover highlight of a macOS menu.
 private struct MenuItem<Label: View>: View {

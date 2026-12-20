@@ -13,7 +13,7 @@ struct PowerChart<Extra: View>: View {
     /// domain and the hovered moment, which they share.
     var extra: (ClosedRange<Date>, Binding<Date?>) -> Extra
     @AppStorage(PreferenceKey.timeRange) private var chosenRange = TimeRange.day
-    @AppStorage(PreferenceKey.powerChartLive) private var showsLive = true
+    @AppStorage(PreferenceKey.powerChartLive) private var showsLive = false
     @ViewState private var selection: Date?
     /// What the history charts draw, kept until the readings, period or minute change.
     @ViewState private var cache = HistoryChartCache()

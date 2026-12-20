@@ -225,6 +225,8 @@ import Testing
         #expect(try store.totals(since: since, onBatteryOnly: true).first?.cpuSeconds == 3)
         let series = try store.series(app: "/app", since: since, bucket: 3600, now: now, onBatteryOnly: true)
         #expect(series.map(\.cores).reduce(0, +) * 3600 == 3)
+        // Hourly totals don't record the power source, so the filter doesn't apply.
+        #expect(try store.totals(since: since, from: .hours, onBatteryOnly: true).first?.cpuSeconds == 9)
         do {
             try store.clearActivity()
             #expect(try store.totals(since: .distantPast).isEmpty)
@@ -464,6 +466,21 @@ import Testing
             ProcessEvent(date: now.addingTimeInterval(-120), app: "/D", kind: .sustainedCPU, value: 2),
         ], ignored: ["/C"])
         #expect(result.map(\.title) == ["D used 3.0 cores for a while"])
+    }
+
+    @Test func appKeepingTheMacAwakeIsListedOnce() {
+        let result = items(blockers: [SleepBlocker(owner: "/Music", since: now.addingTimeInterval(-3600))],
+                           events: [ProcessEvent(date: now.addingTimeInterval(-60), app: "/Music",
+                                                 kind: .sleepBlock, value: 45)])
+        #expect(result.map(\.title) == ["Music is preventing sleep"])
+    }
+
+    @Test func sleepAdviceOpensTheSleepPage() {
+        let result = Attention.items(failures: [], advice: [],
+                                     sleepAdvice: BatteryAdvice(level: .caution, message: "High drain asleep"),
+                                     blockers: [], events: [], ignoredApps: [], name: { $0 }, now: now)
+        #expect(result.map(\.destination) == [.sleep])
+        #expect(result.first?.severity == .warning)
     }
 
     @Test func keepsToTheLimit() {

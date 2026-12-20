@@ -98,7 +98,8 @@ struct OverviewView: View {
     // MARK: Needs attention
 
     private var attentionItems: [AttentionItem] {
-        MacAttention.items(monitor: monitor, blockers: sleepBlockers.blockers, events: events)
+        MacAttention.items(monitor: monitor, sleeps: history.sleepSessions, blockers: sleepBlockers.blockers,
+                           events: events)
     }
 
     private var attention: some View {
@@ -192,8 +193,8 @@ struct OverviewView: View {
 /// The Mac's Needs Attention list, for Overview and the menu bar panel.
 @MainActor
 enum MacAttention {
-    static func items(monitor: BatteryMonitor, blockers: [SleepBlocker], events: [ProcessEvent],
-                      limit: Int = 5) -> [AttentionItem] {
+    static func items(monitor: BatteryMonitor, sleeps: [SleepSession], blockers: [SleepBlocker],
+                      events: [ProcessEvent], limit: Int = 5) -> [AttentionItem] {
         let battery = monitor.battery
         var advice: [BatteryAdvice] = []
         if let battery {
@@ -208,6 +209,7 @@ enum MacAttention {
             }
         }
         return Attention.items(failures: battery?.failures.messages ?? [], advice: advice,
+                               sleepAdvice: SleepDrain.advice(sleeps),
                                blockers: blockers.map { ($0, SleepBlockerText.detail($0)) },
                                events: events, ignoredApps: Set(UserDefaults.standard.processIgnoredApps),
                                name: AppIdentity.name, now: Date(), limit: limit)

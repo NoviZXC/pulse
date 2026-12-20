@@ -487,7 +487,7 @@ private struct AppAlertSettings: View {
                 Divider().frame(height: 16)
                 Button {
                     guard let selectedIgnored else { return }
-                    setIgnored(ignored.filter { $0 != selectedIgnored })
+                    setIgnored(UserDefaults.standard.processIgnoredApps.filter { $0 != selectedIgnored })
                     self.selectedIgnored = nil
                 } label: { Image(systemName: "minus").frame(width: 20, height: 16) }
                     .disabled(selectedIgnored == nil)
@@ -502,9 +502,14 @@ private struct AppAlertSettings: View {
         }
         .fileImporter(isPresented: $choosingApp, allowedContentTypes: [.application]) { result in
             guard case let .success(url) = result else { return }
-            setIgnored(Array(Set(ignored + [url.path])).sorted())
+            setIgnored(Array(Set(UserDefaults.standard.processIgnoredApps + [url.path])).sorted())
         }
         .onAppear { ignored = UserDefaults.standard.processIgnoredApps }
+        // Activity turns alerts off per app too.
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            let saved = UserDefaults.standard.processIgnoredApps
+            if saved != ignored { ignored = saved }
+        }
     }
 
     private func setIgnored(_ apps: [String]) {

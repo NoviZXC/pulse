@@ -48,7 +48,8 @@ public enum Attention {
     ///   - events: app events; only those that notify, from apps with alerts on,
     ///     in the last day count, one per app and kind.
     ///   - name: an app's name from its path.
-    public static func items(failures: [String], advice: [BatteryAdvice],
+    ///   - sleepAdvice: advice about the last sleep's drain, which the Sleep page explains.
+    public static func items(failures: [String], advice: [BatteryAdvice], sleepAdvice: BatteryAdvice? = nil,
                              blockers: [(blocker: SleepBlocker, detail: String)],
                              events: [ProcessEvent], ignoredApps: Set<String>,
                              name: (String) -> String, now: Date, limit: Int = 5) -> [AttentionItem] {
@@ -62,12 +63,19 @@ public enum Attention {
                                        symbol: "exclamationmark.triangle.fill", title: entry.message,
                                        destination: .battery))
         }
+        if let sleepAdvice {
+            items.append(AttentionItem(id: "sleep:\(sleepAdvice.message)",
+                                       severity: sleepAdvice.level == .caution ? .warning : .info,
+                                       symbol: "moon.zzz.fill", title: sleepAdvice.message, destination: .sleep))
+        }
         for (blocker, detail) in blockers {
             items.append(AttentionItem(id: "blocker:\(blocker.owner)", severity: .info, symbol: "moon.zzz",
                                        title: "\(name(blocker.owner)) is preventing sleep", detail: detail,
                                        date: blocker.since, destination: .activity(app: blocker.owner)))
         }
-        var seen = Set<String>()
+        // An app keeping the Mac awake now is listed once, as such, not again
+        // for the event it caused.
+        var seen = Set(blockers.map { "\($0.blocker.owner)|\(ProcessEvent.Kind.sleepBlock.rawValue)" })
         for event in events.sorted(by: { $0.date > $1.date })
         where event.kind.notifies && !ignoredApps.contains(event.app) && now.timeIntervalSince(event.date) <= eventWindow {
             let key = "\(event.app)|\(event.kind.rawValue)"
@@ -85,7 +93,7 @@ public enum Attention {
         return sorted.prefix(limit).map(\.element)
     }
 
-    static func symbol(_ kind: ProcessEvent.Kind) -> String {
+    public static func symbol(_ kind: ProcessEvent.Kind) -> String {
         switch kind {
         case .sustainedCPU: "cpu"
         case .batteryEnergy: "battery.25percent"

@@ -124,6 +124,12 @@ struct ThermalCharts: View {
     var body: some View {
         let shown = shown
         if shown.contains(where: { $0.point.cpuCelsius != nil }) {
+            if domain.upperBound.timeIntervalSince(domain.lowerBound) > 7.5 * 86_400 {
+                Text("Temperature and fan speed are kept for 7 days.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+            }
             title("CPU Temperature")
             Chart {
                 ForEach(shown, id: \.point.start) { entry in
