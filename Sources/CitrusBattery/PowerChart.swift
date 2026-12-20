@@ -44,7 +44,7 @@ struct PowerChart: View {
                 historyCharts(now: Date())
             }
         }
-        .onChange(of: chosenPeriod) { _ in selection = nil }
+        .onChange(of: chosenPeriod) { _, _ in selection = nil }
     }
 
     // MARK: Live
@@ -148,8 +148,7 @@ struct PowerChart: View {
     /// A line at the hovered moment; labelled with its time on the top chart.
     @ChartContentBuilder
     private func selectionRule(labelled: Bool = false) -> some ChartContent {
-        // Hovering needs macOS 14 (see selectable), so selection is nil before it.
-        if #available(macOS 14, *), let selection {
+        if let selection {
             if labelled {
                 rule(at: selection)
                     .annotation(position: .top, spacing: 2,
@@ -362,14 +361,9 @@ private extension View {
         }
     }
 
-    /// Hover to inspect a moment; needs macOS 14.
-    @ViewBuilder
+    /// Hover to inspect a moment.
     func selectable(_ selection: Binding<Date?>) -> some View {
-        if #available(macOS 14, *) {
-            chartXSelection(value: selection)
-        } else {
-            self
-        }
+        chartXSelection(value: selection)
     }
 }
 

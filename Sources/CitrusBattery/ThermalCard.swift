@@ -175,7 +175,5 @@ struct ThermalCard: View {
         }
     }
 
-    static func rpm(_ value: Double) -> String {
-        value.rounded().formatted(.number.precision(.fractionLength(0)))
-    }
+    static func rpm(_ value: Double) -> String { Format.rpm(value) }
 }

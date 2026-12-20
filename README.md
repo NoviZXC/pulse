@@ -288,18 +288,18 @@ need coconutBattery Plus.
 
 ## Building
 
-Citrus Battery runs on macOS 13 or later. Building requires Swift 6 (Xcode or the
+Citrus Battery runs on macOS 14 or later. Building requires Swift 6 (Xcode or the
 Command Line Tools), Python 3 and pkg-config. librsvg renders the app icon from
 `assets/icon.svg`; without it, the pre-rendered `assets/AppIcon.icns` is used:
 
 ```bash
 brew install pkgconf librsvg
-./scripts/build-dependencies.sh  # libimobiledevice and its libraries, for macOS 13
+./scripts/build-dependencies.sh  # libimobiledevice and its libraries, for macOS 14
 ```
 
 `scripts/build-dependencies.sh` builds libimobiledevice, libplist,
 libimobiledevice-glue, libusbmuxd, libtatsu and OpenSSL from pinned, checksummed
-source releases into `.build/deps`, targeting macOS 13. `scripts/build-app.sh`
+source releases into `.build/deps`, targeting macOS 14. `scripts/build-app.sh`
 copies them into the app bundle and embeds the pinned Sparkle framework, so the
 built app runs on Macs without Homebrew. Sparkle verifies signed update feeds and
 downloads before installing them. Without `.build/deps`, the build falls back to

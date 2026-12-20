@@ -122,7 +122,7 @@ struct MacDetailContent: View {
                     fraction: battery.healthFraction,
                     detail: capacityText(battery.fullChargeCapacity, battery).map { "\($0) of " }
                         .map { $0 + (capacityText(battery.designCapacity, battery) ?? "—") },
-                    tint: healthColor(battery.healthFraction)
+                    tint: Level.health(battery.healthFraction).colour
                 )
                 Divider()
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
@@ -254,9 +254,7 @@ struct MacDetailContent: View {
         battery.chargerInputMilliwatts.map { Double($0) / 1000 } ?? monitor.power.adapterWatts
     }
 
-    private func watts(_ value: Double?) -> String? {
-        value.map { String(format: "%.1f W", $0) }
-    }
+    private func watts(_ value: Double?) -> String? { Format.watts(value) }
 
     private func manufactureText(_ battery: MacBatterySnapshot) -> String? {
         if let best = battery.bestManufactureDate { return ManufactureDateText.format(best) }
@@ -275,13 +273,6 @@ struct MacDetailContent: View {
         Calendar.current.date(from: components)?.formatted(date: .abbreviated, time: .omitted)
     }
 
-    private func healthColor(_ fraction: Double?) -> Color {
-        switch fraction ?? 1 {
-        case 0.8...: .green
-        case 0.6..<0.8: .yellow
-        default: .red
-        }
-    }
 }
 
 // MARK: - Building blocks
@@ -431,111 +422,3 @@ struct SleepCard: View {
     }
 }
 
-struct Card<Content: View>: View {
-    let title: String
-    let systemImage: String
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        // GroupBox for the system's fill and corners, which follow the macOS release.
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(title, systemImage: systemImage)
-                    .font(.headline)
-                content
-            }
-            .padding(6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-struct AdviceBox: View {
-    let advice: BatteryAdvice
-    /// Off where the page doesn't scroll: text that insists on its full wrapped
-    /// height makes the minimum height depend on the width, and a split view
-    /// measuring a narrow column then can't lay the window out at all.
-    var insistsOnHeight = true
-
-    var body: some View {
-        Label {
-            if insistsOnHeight {
-                Text(advice.message)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text(advice.message)
-                    .lineLimit(3)
-            }
-        } icon: {
-            Image(systemName: advice.level == .caution ? "exclamationmark.triangle.fill" : "info.circle.fill")
-                .foregroundStyle(advice.level == .caution ? Color.orange : Color.secondary)
-        }
-        .font(.callout)
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background((advice.level == .caution ? Color.orange : Color.primary).opacity(0.08),
-                    in: RoundedRectangle(cornerRadius: 8))
-    }
-}
-
-struct MeterRow: View {
-    let title: String
-    let fraction: Double?
-    let detail: String?
-    let tint: Color
-    /// Off for whole-number percentages such as macOS's, which would read "89.0%".
-    var decimals = true
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(fraction.map { String(format: decimals ? "%.1f%%" : "%.0f%%", $0 * 100) } ?? "—")
-                    .font(.body.monospacedDigit().weight(.semibold))
-            }
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.1))
-                    Capsule().fill(tint)
-                        .frame(width: proxy.size.width * min(max(fraction ?? 0, 0), 1))
-                }
-            }
-            .frame(height: 8)
-            if let detail {
-                Text(detail)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-struct InfoRow: View {
-    let title: String
-    let value: String?
-    /// Omit the row entirely when there is no value (for fields many Macs lack).
-    let hidesWhenEmpty: Bool
-
-    init(_ title: String, _ value: String?, hidesWhenEmpty: Bool = false) {
-        self.title = title
-        self.value = value
-        self.hidesWhenEmpty = hidesWhenEmpty
-    }
-
-    var body: some View {
-        if value != nil || !hidesWhenEmpty {
-            row
-        }
-    }
-
-    private var row: some View {
-        GridRow {
-            Text(title)
-                .foregroundStyle(.secondary)
-            Text(value ?? "—")
-                .monospacedDigit()
-                .textSelection(.enabled)
-        }
-    }
-}

@@ -39,12 +39,12 @@ struct HistoryView: View {
         }
         .navigationTitle("History")
         .toolbar { toolbar }
-        .onChange(of: history.selectedDeviceSerial) { _ in
+        .onChange(of: history.selectedDeviceSerial) { _, _ in
             selection.removeAll()
             confirmingDelete = false
             confirmingDeleteAll = false
         }
-        .onChange(of: history.entriesLoaded) { loaded in
+        .onChange(of: history.entriesLoaded) { _, loaded in
             if !loaded { selection.removeAll() }
         }
         .confirmationDialog(
@@ -149,21 +149,11 @@ struct HistoryView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 40, weight: .light))
-                .foregroundStyle(.secondary)
-            Text("No history yet")
-                .font(.headline)
-            Text("Auto-Record saves this Mac's battery about once an hour when something has changed. "
-                + "Use Save Now to record a reading immediately.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 380)
+        EmptyState(title: "No History Yet", systemImage: "clock.arrow.circlepath",
+                   message: "Auto-Record saves this Mac's battery about once an hour when something has changed. "
+                       + "Use Save Now to record a reading immediately.") {
             Button("Save Now") { history.saveNow() }
-                .padding(.top, 4)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: Chart

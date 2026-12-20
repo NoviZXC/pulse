@@ -69,7 +69,7 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 240)
             // A list shows its selection in the accent colour only while it has
             // focus, so move focus to whichever list holds the selection.
-            .onChange(of: navigator.selection) { focusedList = SidebarList(for: $0) }
+            .onChange(of: navigator.selection) { _, new in focusedList = SidebarList(for: new) }
             .onAppear { focusedList = SidebarList(for: navigator.selection) }
         } detail: {
             detail

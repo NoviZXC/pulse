@@ -15,8 +15,8 @@ APP="dist/Pulse.app"
 ARCH="$(uname -m)"
 MIN_MACOS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
 # Releases support every macOS the source targets; never let a library raise it.
-if [ "$MIN_MACOS" != "${CITRUS_MIN_MACOS:-13.0}" ]; then
-    echo "error: the app requires macOS $MIN_MACOS, expected ${CITRUS_MIN_MACOS:-13.0}" >&2
+if [ "$MIN_MACOS" != "${CITRUS_MIN_MACOS:-14.0}" ]; then
+    echo "error: the app requires macOS $MIN_MACOS, expected ${CITRUS_MIN_MACOS:-14.0}" >&2
     exit 1
 fi
 NAME="Pulse-${VERSION}-${ARCH}-macOS${MIN_MACOS}"

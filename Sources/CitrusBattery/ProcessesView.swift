@@ -50,12 +50,9 @@ struct ProcessesView: View {
             header.padding(16)
             Divider()
             if totals.isEmpty {
-                VStack(spacing: 6) {
-                    Text("No readings yet").font(.title3)
-                    Text("Pulse reads every app's CPU and energy every 10 seconds and saves them each minute. Check back in a minute.")
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyState(title: "No Readings Yet", systemImage: "cpu",
+                           message: "Pulse reads every app's CPU and energy every 10 seconds and saves them "
+                               + "each minute. Check back in a minute.")
             } else {
                 HSplitView {
                     ranking.frame(minWidth: 300, idealWidth: 360)
@@ -189,10 +186,7 @@ struct ProcessesView: View {
         UserDefaults.standard.processIgnoredApps = ignored.sorted()
     }
 
-    private func energyText(_ joules: Double) -> String {
-        let wattHours = joules / 3600
-        return wattHours >= 1 ? String(format: "%.1f Wh", wattHours) : String(format: "%.0f mWh", wattHours * 1000)
-    }
+    private func energyText(_ joules: Double) -> String { Format.energy(joules: joules) }
 
     private func describe(_ event: ProcessEvent) -> String {
         switch event.kind {
@@ -239,7 +233,7 @@ struct ProcessSettings: View {
         Form {
             Section {
                 Toggle("Notify when an app breaks a rule", isOn: $alertsEnabled)
-                    .onChange(of: alertsEnabled) { if $0 { processes.requestAuthorization() } }
+                    .onChange(of: alertsEnabled) { _, on in if on { processes.requestAuthorization() } }
             } footer: {
                 Text("At most one notification per app per hour. Spikes and macOS reports are only recorded.")
                     .font(.caption).foregroundStyle(.secondary)

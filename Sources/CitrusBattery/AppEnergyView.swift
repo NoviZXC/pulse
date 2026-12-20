@@ -83,8 +83,8 @@ struct AppEnergyCard: View {
             }
         }
         .onAppear(perform: load)
-        .onChange(of: period) { _ in load() }
-        .onChange(of: batteryOnly) { _ in load() }
+        .onChange(of: period) { _, _ in load() }
+        .onChange(of: batteryOnly) { _, _ in load() }
         .onReceive(refresh) { _ in load() }
     }
 

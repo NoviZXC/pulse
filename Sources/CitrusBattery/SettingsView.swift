@@ -140,7 +140,7 @@ private struct MenuBarSettings: View {
                     .disabled(!showInMenuBar)
                     .help("Hide the Dock icon to run Pulse from the menu bar only.")
                 Toggle("Open at login", isOn: $openAtLogin)
-                    .onChange(of: openAtLogin) { enabled in
+                    .onChange(of: openAtLogin) { _, enabled in
                         do {
                             try LaunchAtLogin.set(enabled)
                             loginError = LaunchAtLogin.needsApproval
@@ -390,7 +390,7 @@ private struct NotificationSettings: View {
                 .disabled(!notifier.isAvailable)
             }
         }
-        .onChange(of: [lowChargeEnabled, lowTimeEnabled, fullyCharged, deviceChargeEnabled]) { enabled in
+        .onChange(of: [lowChargeEnabled, lowTimeEnabled, fullyCharged, deviceChargeEnabled]) { _, enabled in
             if enabled.contains(true) { notifier.requestAuthorization() }
         }
         .onAppear { notifier.refreshAuthorization() }
@@ -405,7 +405,7 @@ private struct HistorySettings: View {
         Form {
             Section {
                 Toggle("Auto-record new devices", isOn: $autoRecordNewDevices)
-                    .onChange(of: autoRecordNewDevices) { _ in history.reload() }
+                    .onChange(of: autoRecordNewDevices) { _, _ in history.reload() }
             } footer: {
                 SettingsNote("Auto-Record saves a device's battery data about once an hour, skipping readings that "
                     + "haven't changed since earlier the same day. You can turn it off per device on the "

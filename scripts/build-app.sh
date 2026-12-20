@@ -23,12 +23,12 @@ if ! command -v rsvg-convert >/dev/null 2>&1; then
     echo "note: rsvg-convert not found; using the pre-rendered assets/AppIcon.icns" >&2
 fi
 
-# Libraries from scripts/build-dependencies.sh target macOS 13; Homebrew's
+# Libraries from scripts/build-dependencies.sh target macOS 14; Homebrew's
 # target the macOS version they were built on. Package.swift reads the prefix.
 export CITRUS_DEPS_PREFIX="${CITRUS_DEPS_PREFIX:-$PWD/.build/deps}"
 DEPS="$CITRUS_DEPS_PREFIX"
 if [ ! -f "$DEPS/lib/libimobiledevice-1.0.dylib" ]; then
-    echo "warning: using Homebrew's libimobiledevice; run scripts/build-dependencies.sh for a macOS 13 build" >&2
+    echo "warning: using Homebrew's libimobiledevice; run scripts/build-dependencies.sh for a macOS 14 build" >&2
 fi
 
 swift build -c "$CONFIG" --product CitrusBattery

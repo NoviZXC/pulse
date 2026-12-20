@@ -23,11 +23,11 @@ struct SleepView: View {
                 .padding(16)
             Divider()
             if history.sleepSessions.isEmpty {
-                emptyState(title: "No sleeps measured yet",
+                emptyState(title: "No Sleeps Measured Yet",
                            message: "Pulse measures each sleep of \(minimumMinutes) minutes or more on "
                                + "battery. Shorter ones are too brief for the battery gauge to show the loss.")
             } else if sessions.isEmpty {
-                emptyState(title: "No sleeps in this period",
+                emptyState(title: "No Sleeps in This Period",
                            message: "Choose a longer period to see earlier sleeps.")
             } else {
                 summary(SleepStats(sessions))
@@ -86,18 +86,7 @@ struct SleepView: View {
     }
 
     private func emptyState(title: String, message: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: "moon.zzz")
-                .font(.system(size: 40, weight: .light))
-                .foregroundStyle(.secondary)
-            Text(title)
-                .font(.headline)
-            Text(message)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 380)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        EmptyState(title: title, systemImage: "moon.zzz", message: message)
     }
 
     // MARK: Summary
@@ -163,7 +152,7 @@ struct SleepView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
-                if #available(macOS 14, *), let hoveredSession {
+                if let hoveredSession {
                     RuleMark(x: .value("Woke", hoveredSession.end))
                         .foregroundStyle(.clear)
                         .annotation(position: .top, spacing: 0,
@@ -539,13 +528,8 @@ private extension SleepSession {
 }
 
 private extension View {
-    /// Hover to inspect a sleep; needs macOS 14.
-    @ViewBuilder
+    /// Hover to inspect a sleep.
     func hoverable(_ selection: Binding<Date?>) -> some View {
-        if #available(macOS 14, *) {
-            chartXSelection(value: selection)
-        } else {
-            self
-        }
+        chartXSelection(value: selection)
     }
 }

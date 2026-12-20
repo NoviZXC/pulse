@@ -436,7 +436,7 @@ struct MenuBarPanel: View {
                 MenuMeter(title: "Charge", fraction: battery.chargeFraction(style: capacityStyle),
                           decimals: capacityStyle == .raw, tint: .green)
                 MenuMeter(title: "Health", fraction: battery.healthFraction, decimals: true,
-                          tint: healthColour(battery.healthFraction))
+                          tint: Level.health(battery.healthFraction).colour)
                 MenuSeparator()
                 MenuSectionHeader("Details")
                 ValueRow("Cycles", battery.cycleCount.map(String.init))
@@ -539,13 +539,6 @@ struct MenuBarPanel: View {
         .menuRowPadding(vertical: 6)
     }
 
-    private func healthColour(_ fraction: Double?) -> Color {
-        switch fraction ?? 1 {
-        case 0.8...: .green
-        case 0.6..<0.8: .yellow
-        default: .red
-        }
-    }
 
     private func statusLine(_ battery: MacBatterySnapshot) -> String {
         let source = battery.isExternalPowerConnected ? "Power Adapter" : "Battery"
@@ -588,7 +581,7 @@ struct MenuBarPanel: View {
     }
 }
 
-/// A percentage with a slim bar under it.
+/// A percentage with a slim bar under it, at the panel's size.
 private struct MenuMeter: View {
     let title: String
     let fraction: Double?
@@ -596,25 +589,8 @@ private struct MenuMeter: View {
     let tint: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(title)
-                Spacer(minLength: 12)
-                Text(fraction.map { decimals ? String(format: "%.1f%%", $0 * 100) : "\(Int(($0 * 100).rounded()))%" }
-                     ?? "—")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.12))
-                    Capsule().fill(tint)
-                        .frame(width: proxy.size.width * min(max(fraction ?? 0, 0), 1))
-                }
-            }
-            .frame(height: 6)
-        }
-        .menuRowPadding(vertical: 5)
+        MeterRow(title: title, fraction: fraction, tint: tint, decimals: decimals, compact: true)
+            .menuRowPadding(vertical: 5)
     }
 }
 
@@ -634,14 +610,7 @@ private struct FanRow: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.primary.opacity(0.12))
-                        Capsule().fill(tint(fan.fractionOfRange))
-                            .frame(width: max(6, proxy.size.width * fan.fractionOfRange))
-                    }
-                }
-                .frame(height: 6)
+                CapacityBar(fraction: fan.fractionOfRange, tint: Level.fan(fan.fractionOfRange).colour)
                 HStack {
                     Text(Self.rpm(fan.minimumRPM))
                     Spacer()
@@ -662,15 +631,8 @@ private struct FanRow: View {
         return "\(speed) · CPU \(unit.format(celsius: celsius))"
     }
 
-    static func rpm(_ value: Double) -> String { ThermalCard.rpm(value) }
+    static func rpm(_ value: Double) -> String { Format.rpm(value) }
 
-    private func tint(_ fraction: Double) -> Color {
-        switch fraction {
-        case ..<0.4: .green
-        case ..<0.75: .orange
-        default: .red
-        }
-    }
 }
 
 /// A label with its value right-aligned in grey, as in macOS's own status menus.

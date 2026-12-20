@@ -492,7 +492,7 @@ enum ReadmeScreenshots {
     private static func capture<V: View>(_ view: V, title: String, size: NSSize, scrolledTo offset: CGFloat = 0,
                                          to url: URL) throws {
         let controller = NSHostingController(rootView: view.preferredColorScheme(colorScheme))
-        if #available(macOS 14.0, *) { controller.sceneBridgingOptions = .all }
+        controller.sceneBridgingOptions = .all
         // Keep the requested size; otherwise a long table grows the window to fit every row.
         controller.sizingOptions = []
         let window = NSWindow(contentViewController: controller)
