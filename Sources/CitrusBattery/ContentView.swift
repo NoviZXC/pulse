@@ -1,11 +1,9 @@
 import SwiftUI
 
 enum SidebarItem: Hashable {
-    case thisMac
+    case overview, battery, energy, activity, sleep
     case device(String)
     case history
-    case sleep
-    case processes
 }
 
 struct ContentView: View {
@@ -18,39 +16,32 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $navigator.selection) {
-                Section("Devices") {
-                    Label {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("This Mac")
-                            Text(shortModelName)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "laptopcomputer")
-                    }
-                    .tag(SidebarItem.thisMac)
-                    ForEach(iosDevices.devices) { device in
-                        Label {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(device.displayName)
-                                Text(subtitle(for: device))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                Section(shortModelName) {
+                    Label("Overview", systemImage: "square.grid.2x2").tag(SidebarItem.overview)
+                    Label("Battery", systemImage: "battery.75percent").tag(SidebarItem.battery)
+                    Label("Energy", systemImage: "bolt").tag(SidebarItem.energy)
+                    Label("Activity", systemImage: "cpu").tag(SidebarItem.activity)
+                    Label("Sleep", systemImage: "moon.zzz").tag(SidebarItem.sleep)
+                }
+                if !iosDevices.devices.isEmpty {
+                    Section("Devices") {
+                        ForEach(iosDevices.devices) { device in
+                            Label {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(device.displayName)
+                                    Text(subtitle(for: device))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: device.symbolName)
                             }
-                        } icon: {
-                            Image(systemName: device.symbolName)
+                            .tag(SidebarItem.device(device.udid))
                         }
-                        .tag(SidebarItem.device(device.udid))
                     }
                 }
-                Section("Data") {
-                    Label("History", systemImage: "clock.arrow.circlepath")
-                        .tag(SidebarItem.history)
-                    Label("Sleep", systemImage: "moon.zzz")
-                        .tag(SidebarItem.sleep)
-                    Label("Processes", systemImage: "cpu")
-                        .tag(SidebarItem.processes)
+                Section("Records") {
+                    Label("History", systemImage: "clock.arrow.circlepath").tag(SidebarItem.history)
                 }
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240)
@@ -63,15 +54,19 @@ struct ContentView: View {
     @ViewBuilder
     private var detail: some View {
             switch navigator.selection {
-            case .thisMac, nil:
-                MacDetailView()
+            case .overview, nil:
+                BatteryView()
+            case .battery:
+                BatteryView()
+            case .energy:
+                EnergyView()
             case let .device(udid):
                 IOSDetailView(udid: udid)
             case .history:
                 HistoryView()
             case .sleep:
                 SleepView()
-            case .processes:
+            case .activity:
                 ProcessesView()
             }
     }

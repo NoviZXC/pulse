@@ -495,7 +495,7 @@ struct MenuBarPanel: View {
             }
 
             MenuSeparator()
-            PanelButton("Open Pulse") { show(.thisMac) }
+            PanelButton("Open Pulse") { show(.overview) }
             PanelButton("History…") { show(.history) }
             MenuSeparator()
             PanelButton("Battery Settings…") {

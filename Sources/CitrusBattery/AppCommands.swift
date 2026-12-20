@@ -106,10 +106,13 @@ enum CitrusURL {
         guard url.scheme?.lowercased() == "pulse" else { return nil }
         let id = url.pathComponents.dropFirst().first
         switch url.host?.lowercased() {
-        case "mac", nil: return .select(.thisMac)
+        case "mac", "overview", nil: return .select(.overview)
+        case "battery": return .select(.battery)
+        case "energy": return .select(.energy)
+        case "activity": return .select(.activity)
         case "history": return .select(.history)
         case "sleep": return .select(.sleep)
-        case "processes": return .select(.processes)
+        case "processes": return .select(.activity)
         case "settings": return .settings
         case "device": return id.map { .select(.device($0)) }
         case "advanced": return .advanced(id ?? AdvancedTarget.mac)

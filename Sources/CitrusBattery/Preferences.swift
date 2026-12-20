@@ -122,8 +122,10 @@ final class Navigator: ObservableObject {
     @Published var selection: SidebarItem? = switch ProcessInfo.processInfo.environment["CITRUS_DEBUG_OPEN"] {
     case "history": .history
     case "sleep": .sleep
-    case "processes": .processes
-    default: .thisMac
+    case "processes", "activity": .activity
+    case "battery": .battery
+    case "energy": .energy
+    default: .overview
     }
     @Published var settingsSection = SettingsSection.general
     /// Device shown in the Battery Lifetime Data window: `AdvancedTarget.mac` or a UDID.

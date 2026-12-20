@@ -3,19 +3,22 @@ import CitrusKit
 import SwiftUI
 
 /// System power over a chosen period, with the times the Mac slept shaded.
-struct PowerChart: View {
+struct PowerChart<Extra: View>: View {
     /// Readings from the last two minutes, every few seconds.
     let live: [PowerSample]
     /// Saved minutes and sleeps from the last 30 days.
     let minutes: [PowerMinute]
     let sleeps: [DateInterval]
+    /// More charts on the same time axis, drawn above the sleep strip: given the
+    /// domain and the hovered moment, which they share.
+    var extra: (ClosedRange<Date>, Binding<Date?>) -> Extra
     @AppStorage(PreferenceKey.timeRange) private var chosenRange = TimeRange.day
     @AppStorage(PreferenceKey.powerChartLive) private var showsLive = true
     @ViewState private var selection: Date?
     /// What the history charts draw, kept until the readings, period or minute change.
     @ViewState private var cache = HistoryChartCache()
 
-    private static let sleepColour = Color.indigo
+    private static var sleepColour: Color { .indigo }
 
     /// The last two minutes, or the window's time range (30 days at most).
     private var period: PowerPeriod {
@@ -126,6 +129,7 @@ struct PowerChart: View {
             .chartYAxis { valueAxis(values: .automatic(desiredCount: 3)) { "\($0) W" } }
             .selectable($selection)
             .frame(height: 80)
+            extra(domain, $selection)
             sleepStrip(sleeps, domain: domain, title: axisTitle(domain: domain, now: now))
             legend(hasCharge: hasCharge, hasCharging: hasCharging, hasSleep: !sleeps.isEmpty)
         }
@@ -343,7 +347,7 @@ struct PowerChart: View {
     }
 }
 
-private extension View {
+extension View {
     /// The time axis title, centred under the chart.
     @ViewBuilder
     func timeAxisTitle(_ title: String?) -> some View {
@@ -359,6 +363,12 @@ private extension View {
     /// Hover to inspect a moment.
     func selectable(_ selection: Binding<Date?>) -> some View {
         chartXSelection(value: selection)
+    }
+}
+
+extension PowerChart where Extra == EmptyView {
+    init(live: [PowerSample], minutes: [PowerMinute], sleeps: [DateInterval]) {
+        self.init(live: live, minutes: minutes, sleeps: sleeps) { _, _ in EmptyView() }
     }
 }
 

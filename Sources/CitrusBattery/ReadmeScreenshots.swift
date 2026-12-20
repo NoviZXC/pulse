@@ -95,14 +95,17 @@ enum ReadmeScreenshots {
                 .environment(\.locale, Locale(identifier: "en_GB"))
         }
 
-        navigator.selection = .thisMac
-        try capture(dependencies(ContentView()), title: "This Mac", size: NSSize(width: 1000, height: 780),
-                    to: directory.appendingPathComponent("mac-dashboard.png"))
-        // Scrolled down to power history, the charger check and sleep drain, while charging.
+        navigator.selection = .overview
+        try capture(dependencies(ContentView()), title: "Overview", size: NSSize(width: 1000, height: 740),
+                    to: directory.appendingPathComponent("overview.png"))
+        // While charging, so the Charger section shows.
         let charging = makeMonitor(charging: true)
-        try capture(dependencies(ContentView(), monitor: charging), title: "This Mac",
-                    size: NSSize(width: 1000, height: 780), scrolledTo: 600,
-                    to: directory.appendingPathComponent("mac-power.png"))
+        navigator.selection = .battery
+        try capture(dependencies(ContentView(), monitor: charging), title: "Battery",
+                    size: NSSize(width: 1000, height: 900), to: directory.appendingPathComponent("battery.png"))
+        navigator.selection = .energy
+        try capture(dependencies(ContentView(), monitor: charging), title: "Energy",
+                    size: NSSize(width: 1000, height: 900), to: directory.appendingPathComponent("energy.png"))
         navigator.selection = .device("demo-iphone")
         try capture(dependencies(ContentView()), title: "iPhone", size: NSSize(width: 1000, height: 780),
                     to: directory.appendingPathComponent("iphone.png"))
@@ -113,8 +116,8 @@ enum ReadmeScreenshots {
         // Tall enough for the summary, advice, chart and reasons to leave the table room.
         try capture(dependencies(ContentView()), title: "Sleep", size: NSSize(width: 1100, height: 1000),
                     to: directory.appendingPathComponent("sleep.png"))
-        navigator.selection = .processes
-        try capture(dependencies(ContentView()), title: "Processes", size: NSSize(width: 1100, height: 780),
+        navigator.selection = .activity
+        try capture(dependencies(ContentView()), title: "Activity", size: NSSize(width: 1100, height: 780),
                     to: directory.appendingPathComponent("processes.png"))
         // The night with the most brief wakes, as when picking it and choosing Show Details.
         let sessions = try store.sleepSessions(mac: "DEMO-MAC-001")
@@ -131,9 +134,6 @@ enum ReadmeScreenshots {
                         title: "Wake Details", size: NSSize(width: 780, height: 640),
                         to: directory.appendingPathComponent("wake-details.png"))
         }
-        navigator.selection = .thisMac
-        try capture(dependencies(ContentView()), title: "This Mac", size: NSSize(width: 1000, height: 780),
-                    scrolledTo: 1060, to: directory.appendingPathComponent("mac-energy.png"))
         for section in SettingsSection.allCases {
             navigator.settingsSection = section
             try capture(dependencies(SettingsWindow())
