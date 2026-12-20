@@ -34,6 +34,7 @@ enum PreferenceKey {
     static let alertDeviceChargeEnabled = "alertDeviceChargeEnabled"
     static let alertDeviceChargePercent = "alertDeviceChargePercent"
     static let showDevicesInMenuBar = "showDevicesInMenuBar"
+    static let chargeRelativeToLimit = "chargeRelativeToLimit"
 }
 
 /// Where the battery icon sits next to the menu bar text.

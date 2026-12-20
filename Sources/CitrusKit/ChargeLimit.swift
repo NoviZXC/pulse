@@ -34,6 +34,21 @@ public struct ChargeLimitStatus: Sendable, Equatable {
     public var isLimiting: Bool {
         macOSLimitPercent != nil || optimizedChargingEngaged || hasThirdPartyLimit
     }
+
+    /// The level charging always stops at: macOS's Charge Limit, or an Intel SMC
+    /// limit. Optimized Charging only holds the charge for a while, so it isn't one.
+    public var fixedLimitPercent: Int? {
+        guard let limit = macOSLimitPercent ?? smcChargeLevelLimit, (50..<100).contains(limit) else { return nil }
+        return limit
+    }
+
+    /// `fraction` of the battery as a share of the fixed limit, so a battery
+    /// charged to an 80% limit reads 100% and one at 40% reads 50%. Stays at 100%
+    /// when macOS charges past the limit to calibrate the gauge.
+    public func fractionOfLimit(_ fraction: Double) -> Double {
+        guard let limit = fixedLimitPercent else { return fraction }
+        return min(fraction / (Double(limit) / 100), 1)
+    }
 }
 
 /// A short note or warning shown under a reading.

@@ -142,7 +142,9 @@ struct CheckForUpdatesButton: View {
     @ObservedObject var updater: AppUpdater
 
     var body: some View {
-        Button("Check for Updates…", action: updater.checkForUpdates)
-            .disabled(!updater.canCheckForUpdates)
+        if updater.isPackaged {
+            Button("Check for Updates…", action: updater.checkForUpdates)
+                .disabled(!updater.canCheckForUpdates)
+        }
     }
 }

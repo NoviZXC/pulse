@@ -27,7 +27,8 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Section", selection: $navigator.settingsSection) {
-                ForEach(SettingsSection.allCases) { Text($0.title).tag($0) }
+                // Pulse doesn't update itself (see scripts/build-app.sh).
+                ForEach(SettingsSection.allCases.filter { $0 != .updates }) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -122,6 +123,7 @@ private struct MenuBarSettings: View {
     @AppStorage(PreferenceKey.showDevicesInMenuBar) private var showDevices = true
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
+    @AppStorage(PreferenceKey.chargeRelativeToLimit) private var relativeToLimit = false
     @ViewState private var openAtLogin = LaunchAtLogin.isEnabled
     @ViewState private var loginError: String?
     /// The side to restore when the icon is turned back on.
@@ -248,11 +250,20 @@ private struct MenuBarSettings: View {
                     }
                     .help("Off, the leaf matches the menu bar's text.")
                 }
+                Toggle("Show charge relative to the charge limit", isOn: $relativeToLimit)
+                    .help("With an 80% limit, a battery charged to the limit shows 100% and one at 40% shows 50%.")
             } header: {
                 Text("Battery icon")
             } footer: {
-                if shownTokens.isEmpty {
-                    SettingsNote("The icon always shows while there's no menu bar text.")
+                VStack(alignment: .leading, spacing: 4) {
+                    if shownTokens.isEmpty {
+                        SettingsNote("The icon always shows while there's no menu bar text.")
+                    }
+                    if relativeToLimit {
+                        SettingsNote(monitor.chargeLimit?.fixedLimitPercent.map {
+                            "Charge limit: \($0)%. Applies to the menu bar text and icon; the panel and window show the battery's real charge."
+                        } ?? "No charge limit is set, so the real charge is shown.")
+                    }
                 }
             }
 
