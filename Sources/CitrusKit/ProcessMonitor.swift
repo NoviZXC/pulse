@@ -422,6 +422,21 @@ public final class ProcessStore: @unchecked Sendable {
 
     /// Drops readings older than `detailRetention`, and hourly totals and events
     /// older than `hourlyRetention`, before `date`.
+    /// Deletes every reading, total, event and fan reading; keeps which system
+    /// reports were read and which blockers were reported, so neither comes back.
+    public func clearActivity() throws {
+        try locked {
+            try execute("BEGIN")
+            do {
+                try execute("DELETE FROM samples; DELETE FROM hours; DELETE FROM events; DELETE FROM thermal_minutes;")
+                try execute("COMMIT")
+            } catch {
+                try? execute("ROLLBACK")
+                throw error
+            }
+        }
+    }
+
     public func prune(before date: Date) throws {
         try locked { try pruneLocked(before: date) }
     }

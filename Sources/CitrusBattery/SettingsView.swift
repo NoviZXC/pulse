@@ -2,61 +2,108 @@ import CitrusKit
 import SwiftUI
 
 /// The sections of the Settings page.
+/// The tabs of the Settings window.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, battery, menuBar, notifications, processes, history, updates
+    case general, menuBar, alerts, data
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: "General"
-        case .battery: "Battery"
         case .menuBar: "Menu Bar"
-        case .notifications: "Notifications"
-        case .processes: "Processes"
-        case .history: "History"
-        case .updates: "Updates"
+        case .alerts: "Alerts"
+        case .data: "Data"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general: "gearshape"
+        case .menuBar: "menubar.rectangle"
+        case .alerts: "bell.badge"
+        case .data: "externaldrive"
         }
     }
 }
 
-/// Settings, shown as a page of the main window: a section picker above
-/// grouped forms like System Settings'.
-struct SettingsView: View {
+/// The Settings window (⌘,): a tab per area, each a grouped form, as in the
+/// system's own apps.
+struct SettingsWindow: View {
     @EnvironmentObject private var navigator: Navigator
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Section", selection: $navigator.settingsSection) {
-                // Pulse doesn't update itself (see scripts/build-app.sh).
-                ForEach(SettingsSection.allCases.filter { $0 != .updates }) { Text($0.title).tag($0) }
+        TabView(selection: $navigator.settingsSection) {
+            ForEach(SettingsSection.allCases) { section in
+                tab(section)
+                    .tabItem { Label(section.title, systemImage: section.systemImage) }
+                    .tag(section)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .padding(.top, 20)
-            section
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
-                .toggleStyle(.switch)
         }
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
-        .navigationTitle("Settings")
-        .toolbarBackground(.hidden, for: .windowToolbar)
+        .frame(width: 580)
     }
 
-    @ViewBuilder
-    private var section: some View {
-        switch navigator.settingsSection {
-        case .general: GeneralSettings()
-        case .battery: BatterySettings()
-        case .menuBar: MenuBarSettings()
-        case .notifications: NotificationSettings()
-        case .processes: ProcessSettings()
-        case .history: HistorySettings()
-        case .updates: UpdateSettings()
+    private func tab(_ section: SettingsSection) -> some View {
+        Form {
+            switch section {
+            case .general:
+                StartupSettings()
+                GeneralSettings()
+                BatterySettings()
+            case .menuBar:
+                MenuBarSettings()
+            case .alerts:
+                NotificationSettings()
+                AppAlertSettings()
+            case .data:
+                HistorySettings()
+                DataSettings()
+            }
         }
+        .formStyle(.grouped)
+        .toggleStyle(.switch)
+        .frame(height: section == .menuBar ? 640 : 520)
+    }
+}
+
+private struct StartupSettings: View {
+    @AppStorage(PreferenceKey.showInMenuBar) private var showInMenuBar = true
+    @AppStorage(PreferenceKey.showDockIcon) private var showDockIcon = true
+    @AppStorage(PreferenceKey.startHiddenAtLogin) private var startHiddenAtLogin = true
+    @ViewState private var openAtLogin = LaunchAtLogin.isEnabled
+    @ViewState private var loginError: String?
+
+    var body: some View {
+        Group {
+            Section {
+                Toggle("Show Dock icon", isOn: $showDockIcon)
+                    .disabled(!showInMenuBar)
+                    .help("Hide the Dock icon to run Pulse from the menu bar only.")
+                Toggle("Open at login", isOn: $openAtLogin)
+                    .onChange(of: openAtLogin) { _, enabled in
+                        do {
+                            try LaunchAtLogin.set(enabled)
+                            loginError = LaunchAtLogin.needsApproval
+                                ? "Allow Pulse in System Settings → General → Login Items." : nil
+                        } catch {
+                            loginError = "Couldn't change the login item: \(error.localizedDescription)"
+                        }
+                    }
+                if openAtLogin {
+                    Toggle(showInMenuBar ? "Start in the menu bar, without opening the window"
+                                         : "Start with the window minimised", isOn: $startHiddenAtLogin)
+                        .help("Applies when Pulse opens at login, such as after a restart.")
+                }
+            } header: {
+                Text("Startup")
+            } footer: {
+                if let loginError {
+                    Text(loginError).font(.caption).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .onAppear { openAtLogin = LaunchAtLogin.isEnabled }
     }
 }
 
@@ -64,13 +111,15 @@ private struct GeneralSettings: View {
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Picker("Temperature unit", selection: $temperatureUnit) {
                     ForEach(TemperatureUnit.allCases) { unit in
                         Text("\(unit.name) (\(unit.symbol))").tag(unit)
                     }
                 }
+            } header: {
+                Text("Units")
             } footer: {
                 SettingsNote("Used everywhere Pulse shows a temperature.")
             }
@@ -84,7 +133,7 @@ private struct BatterySettings: View {
     @AppStorage(PreferenceKey.updateInterval) private var updateInterval = UpdateInterval.delayed
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Picker("Charge percentage", selection: $capacityStyle) {
                     ForEach(CapacityStyle.allCases) { Text($0.name).tag($0) }
@@ -113,8 +162,6 @@ private struct BatterySettings: View {
 private struct MenuBarSettings: View {
     @EnvironmentObject private var monitor: BatteryMonitor
     @AppStorage(PreferenceKey.showInMenuBar) private var showInMenuBar = true
-    @AppStorage(PreferenceKey.showDockIcon) private var showDockIcon = true
-    @AppStorage(PreferenceKey.startHiddenAtLogin) private var startHiddenAtLogin = true
     @AppStorage(PreferenceKey.menuBarFormat) private var format = MenuBarToken.defaultFormat
     @AppStorage(PreferenceKey.batterySymbol) private var symbolPosition = BatterySymbolPosition.left
     @AppStorage(PreferenceKey.batteryPercentInIcon) private var percentInIcon = false
@@ -127,38 +174,13 @@ private struct MenuBarSettings: View {
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
     @AppStorage(PreferenceKey.chargeRelativeToLimit) private var relativeToLimit = false
     @AppStorage(PreferenceKey.chargeVisibility) private var chargeVisibility = ChargeVisibility.always
-    @ViewState private var openAtLogin = LaunchAtLogin.isEnabled
-    @ViewState private var loginError: String?
     /// The side to restore when the icon is turned back on.
     @ViewState private var lastIconSide = BatterySymbolPosition.left
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Toggle("Show Pulse in the menu bar", isOn: $showInMenuBar)
-                Toggle("Show Dock icon", isOn: $showDockIcon)
-                    .disabled(!showInMenuBar)
-                    .help("Hide the Dock icon to run Pulse from the menu bar only.")
-                Toggle("Open at login", isOn: $openAtLogin)
-                    .onChange(of: openAtLogin) { _, enabled in
-                        do {
-                            try LaunchAtLogin.set(enabled)
-                            loginError = LaunchAtLogin.needsApproval
-                                ? "Allow Pulse in System Settings → General → Login Items." : nil
-                        } catch {
-                            loginError = "Couldn't change the login item: \(error.localizedDescription)"
-                        }
-                    }
-                if openAtLogin {
-                    Toggle(showInMenuBar ? "Start in the menu bar, without opening the window"
-                                         : "Start with the window minimised", isOn: $startHiddenAtLogin)
-                        .help("Applies when Pulse opens at login, such as after a restart.")
-                }
-            } footer: {
-                if let loginError {
-                    Text(loginError).font(.caption).foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
 
             Section {
@@ -282,7 +304,6 @@ private struct MenuBarSettings: View {
                 Text("Menu bar panel")
             }
         }
-        .onAppear { openAtLogin = LaunchAtLogin.isEnabled }
     }
 
     private var shownTokens: [MenuBarToken] { MenuBarToken.tokens(in: format) }
@@ -328,7 +349,7 @@ private struct NotificationSettings: View {
     @AppStorage(PreferenceKey.alertDeviceChargePercent) private var deviceChargePercent = 80
 
     var body: some View {
-        Form {
+        Group {
             if !notifier.isAvailable || notifier.authorization == .denied {
                 Section {
                     Text(notifier.isAvailable
@@ -402,7 +423,7 @@ private struct HistorySettings: View {
     @AppStorage(PreferenceKey.autosaveNewDevices) private var autoRecordNewDevices = true
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Toggle("Auto-record new devices", isOn: $autoRecordNewDevices)
                     .onChange(of: autoRecordNewDevices) { _, _ in history.reload() }
@@ -411,6 +432,148 @@ private struct HistorySettings: View {
                     + "haven't changed since earlier the same day. You can turn it off per device on the "
                     + "History page.")
             }
+        }
+    }
+}
+
+/// Rules for app activity alerts, and the apps left out of them.
+private struct AppAlertSettings: View {
+    @EnvironmentObject private var processes: ProcessMonitorController
+    @AppStorage(PreferenceKey.processAlertsEnabled) private var alertsEnabled = true
+    @AppStorage(PreferenceKey.processCPUCores) private var cpuCores = 1.0
+    @AppStorage(PreferenceKey.processCPUMinutes) private var cpuMinutes = 5.0
+    @AppStorage(PreferenceKey.processBatteryWatts) private var batteryWatts = 3.0
+    @AppStorage(PreferenceKey.processSleepMinutes) private var sleepMinutes = 30.0
+    @AppStorage(PreferenceKey.processSpikeCores) private var spikeCores = 2.0
+    @ViewState private var ignored: [String] = UserDefaults.standard.processIgnoredApps
+    @ViewState private var selectedIgnored: String?
+    @ViewState private var choosingApp = false
+
+    var body: some View {
+        Section {
+            Toggle("Notify when an app breaks a rule", isOn: $alertsEnabled)
+                .onChange(of: alertsEnabled) { _, on in if on { processes.requestAuthorization() } }
+            NumberRow("Sustained CPU above", value: $cpuCores, in: 0.5...8, step: 0.5, unit: "cores", decimals: 1)
+            NumberRow("Averaged over", value: $cpuMinutes, in: 1...30, step: 1, unit: "min")
+            NumberRow("On battery above", value: $batteryWatts, in: 0.5...20, step: 0.5, unit: "W for 15 min",
+                      decimals: 1)
+            NumberRow("Keeping the Mac awake over", value: $sleepMinutes, in: 5...240, step: 5, unit: "min")
+            NumberRow("Record spikes above", value: $spikeCores, in: 1...16, step: 0.5, unit: "cores", decimals: 1)
+        } header: {
+            Text("App activity")
+        } footer: {
+            SettingsNote("At most one notification per app per hour. Spikes and macOS reports are only recorded.")
+        }
+        Section {
+            List(selection: $selectedIgnored) {
+                ForEach(ignored, id: \.self) { app in
+                    Label {
+                        Text(AppIdentity.name(app))
+                    } icon: {
+                        Image(nsImage: AppIdentity.icon(app)).resizable().frame(width: 16, height: 16)
+                    }
+                    .tag(app)
+                }
+            }
+            .frame(minHeight: 80)
+            .overlay {
+                if ignored.isEmpty {
+                    Text("None").foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 0) {
+                Button { choosingApp = true } label: { Image(systemName: "plus").frame(width: 20, height: 16) }
+                    .help("Add an app")
+                Divider().frame(height: 16)
+                Button {
+                    guard let selectedIgnored else { return }
+                    setIgnored(ignored.filter { $0 != selectedIgnored })
+                    self.selectedIgnored = nil
+                } label: { Image(systemName: "minus").frame(width: 20, height: 16) }
+                    .disabled(selectedIgnored == nil)
+                    .help("Remove the selected app")
+                Spacer()
+            }
+            .buttonStyle(.borderless)
+        } header: {
+            Text("Apps without alerts")
+        } footer: {
+            SettingsNote("You can also turn alerts off for an app on the Activity page.")
+        }
+        .fileImporter(isPresented: $choosingApp, allowedContentTypes: [.application]) { result in
+            guard case let .success(url) = result else { return }
+            setIgnored(Array(Set(ignored + [url.path])).sorted())
+        }
+        .onAppear { ignored = UserDefaults.standard.processIgnoredApps }
+    }
+
+    private func setIgnored(_ apps: [String]) {
+        ignored = apps
+        UserDefaults.standard.processIgnoredApps = apps
+    }
+}
+
+/// A number with its field, stepper and unit, as in System Settings.
+private struct NumberRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let unit: String
+    var decimals = 0
+
+    init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double, unit: String,
+         decimals: Int = 0) {
+        self.title = title
+        _value = value
+        self.range = range
+        self.step = step
+        self.unit = unit
+        self.decimals = decimals
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                TextField(title, value: Binding(get: { value }, set: { value = min(max($0, range.lowerBound), range.upperBound) }),
+                          format: .number.precision(.fractionLength(decimals)))
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 52)
+                Stepper(title, value: $value, in: range, step: step)
+                    .labelsHidden()
+                Text(unit)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// What Pulse keeps, for how long, and a way to clear the app activity it saved.
+private struct DataSettings: View {
+    @EnvironmentObject private var processes: ProcessMonitorController
+    @ViewState private var confirmingClear = false
+
+    var body: some View {
+        Section {
+            LabeledContent("Battery history", value: "Kept until you delete it")
+            LabeledContent("App activity, fan and temperature", value: "Each minute for 7 days")
+            LabeledContent("App activity totals", value: "Each hour for 90 days")
+            LabeledContent("Events", value: "90 days")
+        } header: {
+            Text("Kept on This Mac")
+        } footer: {
+            SettingsNote("Nothing leaves this Mac. Backups of the battery history are on the History page.")
+        }
+        Section {
+            Button("Clear App Activity…", role: .destructive) { confirmingClear = true }
+                .disabled(processes.store == nil)
+                .confirmationDialog("Clear all saved app activity?", isPresented: $confirmingClear) {
+                    Button("Clear", role: .destructive) { processes.clearActivity() }
+                } message: {
+                    Text("Readings, hourly totals, events, and fan and temperature readings are deleted. "
+                        + "Battery history is kept. This can't be undone.")
+                }
         }
     }
 }
@@ -448,7 +611,7 @@ private struct UpdateSettings: View {
     }
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 // As in Software Update: the result of the last check in place,
                 // with no windows until there's an update to look at.

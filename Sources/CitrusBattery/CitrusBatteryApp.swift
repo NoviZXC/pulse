@@ -178,6 +178,17 @@ struct CitrusBatteryApp: App {
             AppCommands(monitor: monitor, navigator: navigator, iosDevices: iosDevices, updater: appDelegate.updater)
         }
 
+        Settings {
+            SettingsWindow()
+                .environmentObject(monitor)
+                .environmentObject(history)
+                .environmentObject(navigator)
+                .environmentObject(iosDevices)
+                .environmentObject(notifier)
+                .environmentObject(processes)
+                .environmentObject(appDelegate.updater)
+        }
+
         WindowGroup("Advanced Viewer", id: "advanced", for: String.self) { $target in
             AdvancedViewer(target: target ?? AdvancedTarget.mac)
                 .environmentObject(monitor)

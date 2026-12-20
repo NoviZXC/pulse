@@ -422,6 +422,7 @@ struct MenuBarPanel: View {
     @EnvironmentObject private var iosDevices: IOSDeviceMonitor
     @EnvironmentObject private var updater: AppUpdater
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
     @AppStorage(PreferenceKey.showDevicesInMenuBar) private var showDevices = true
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
@@ -501,7 +502,11 @@ struct MenuBarPanel: View {
                 closePanel()
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
             }
-            PanelButton("Settings…") { show(.settings) }
+            PanelButton("Settings…") {
+                closePanel()
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
+            }
             if updater.isPackaged {
                 PanelButton("Check for Updates…") {
                     closePanel()

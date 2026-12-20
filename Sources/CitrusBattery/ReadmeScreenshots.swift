@@ -134,12 +134,13 @@ enum ReadmeScreenshots {
         navigator.selection = .thisMac
         try capture(dependencies(ContentView()), title: "This Mac", size: NSSize(width: 1000, height: 780),
                     scrolledTo: 1060, to: directory.appendingPathComponent("mac-energy.png"))
-        navigator.selection = .settings
-        navigator.settingsSection = .menuBar
-        try capture(dependencies(ContentView()).environmentObject(AppUpdater())
-                        .environmentObject(Notifier(monitor: monitor, iosDevices: devices)),
-                    title: "Settings", size: NSSize(width: 1000, height: 780),
-                    to: directory.appendingPathComponent("settings.png"))
+        for section in SettingsSection.allCases {
+            navigator.settingsSection = section
+            try capture(dependencies(SettingsWindow())
+                            .environmentObject(Notifier(monitor: monitor, iosDevices: devices)),
+                        title: section.title, size: NSSize(width: 580, height: section == .menuBar ? 700 : 580),
+                        to: directory.appendingPathComponent("settings-\(section.rawValue).png"))
+        }
         try capture(dependencies(LifetimeAnalyzer()), title: "Battery Lifetime Data", size: NSSize(width: 920, height: 690),
                     to: directory.appendingPathComponent("lifetime.png"))
         try capture(dependencies(AdvancedViewer(sampleSections: advancedSections)), title: "Advanced Viewer",

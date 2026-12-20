@@ -121,7 +121,6 @@ final class Navigator: ObservableObject {
     case "history": .history
     case "sleep": .sleep
     case "processes": .processes
-    case "settings": .settings
     default: .thisMac
     }
     @Published var settingsSection = SettingsSection.general

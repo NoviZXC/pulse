@@ -6,16 +6,6 @@ enum SidebarItem: Hashable {
     case history
     case sleep
     case processes
-    case settings
-}
-
-/// The two lists of the sidebar, which share one selection.
-private enum SidebarList: Hashable {
-    case pages, settings
-
-    init(for selection: SidebarItem?) {
-        self = selection == .settings ? .settings : .pages
-    }
 }
 
 struct ContentView: View {
@@ -23,8 +13,7 @@ struct ContentView: View {
     @EnvironmentObject private var navigator: Navigator
     @EnvironmentObject private var iosDevices: IOSDeviceMonitor
     @Environment(\.openWindow) private var openWindow
-    /// Which sidebar list has focus: the pages, or Settings under them.
-    @FocusState private var focusedList: SidebarList?
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         NavigationSplitView {
@@ -64,13 +53,7 @@ struct ContentView: View {
                         .tag(SidebarItem.processes)
                 }
             }
-            .focused($focusedList, equals: .pages)
-            .safeAreaInset(edge: .bottom, spacing: 0) { settingsFooter }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240)
-            // A list shows its selection in the accent colour only while it has
-            // focus, so move focus to whichever list holds the selection.
-            .onChange(of: navigator.selection) { _, new in focusedList = SidebarList(for: new) }
-            .onAppear { focusedList = SidebarList(for: navigator.selection) }
         } detail: {
             detail
         }
@@ -90,28 +73,14 @@ struct ContentView: View {
                 SleepView()
             case .processes:
                 ProcessesView()
-            case .settings:
-                SettingsView()
             }
-    }
-
-    /// Settings pinned under the list: a one-row sidebar list sharing the
-    /// selection, so it's highlighted exactly like the pages above it.
-    private var settingsFooter: some View {
-        List(selection: $navigator.selection) {
-            Label("Settings", systemImage: "gearshape")
-                .tag(SidebarItem.settings)
-        }
-        .scrollDisabled(true)
-        .scrollContentBackground(.hidden)
-        .frame(height: 44)
-        .focused($focusedList, equals: .settings)
     }
 
     /// citrusbattery:// links (see CitrusURL).
     func handle(_ url: URL, openWindow: OpenWindowAction) {
         switch CitrusURL.route(url) {
         case let .select(item): navigator.selection = item
+        case .settings: openSettings()
         case let .advanced(target): openWindow(id: "advanced", value: target)
         case let .lifetime(target):
             navigator.lifetimeTarget = target

@@ -16,10 +16,6 @@ struct AppCommands: Commands {
             Button("About Pulse") { AboutCitrusBattery.show() }
             CheckForUpdatesButton(updater: updater)
         }
-        CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { show(.settings) }
-                .keyboardShortcut(",")
-        }
         CommandGroup(after: .toolbar) {
             Button("Refresh") { monitor.refresh() }
                 .keyboardShortcut("r")
@@ -101,6 +97,7 @@ enum AboutCitrusBattery {
 enum CitrusURL {
     enum Route: Equatable {
         case select(SidebarItem)
+        case settings
         case advanced(String)
         case lifetime(String)
     }
@@ -113,7 +110,7 @@ enum CitrusURL {
         case "history": return .select(.history)
         case "sleep": return .select(.sleep)
         case "processes": return .select(.processes)
-        case "settings": return .select(.settings)
+        case "settings": return .settings
         case "device": return id.map { .select(.device($0)) }
         case "advanced": return .advanced(id ?? AdvancedTarget.mac)
         case "lifetime": return .lifetime(id ?? AdvancedTarget.mac)
