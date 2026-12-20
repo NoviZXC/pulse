@@ -67,12 +67,20 @@ struct MenuBarLabel: View {
             text: text, symbolPosition: symbolPosition, percentInIcon: percentInIcon, style: style,
             leafColour: style.showsLeaf && leafUsesColour ? leafColour : nil, ink: ink?.description,
             level: battery.map { _ in Int(((iconLevel ?? 0) * 1000).rounded()) },
-            charging: battery?.isCharging ?? false, pluggedIn: battery?.isExternalPowerConnected ?? false,
-            fallbackSymbol: SystemBatteryIcon.isAvailable ? nil : Self.symbolName(for: battery, level: iconLevel),
+            charging: iconCharging, pluggedIn: battery?.isExternalPowerConnected ?? false,
+            fallbackSymbol: SystemBatteryIcon.isAvailable ? nil
+                : Self.symbolName(for: battery, level: iconLevel, charging: iconCharging),
             scale: NSScreen.main?.backingScaleFactor ?? 2)
         Image(nsImage: MenuBarImageCache.image(for: key) {
             Self.render(content(style, text: text, ink: ink), template: !coloured)
         })
+    }
+
+    /// Whether the icon shows the bolt: while charging, and, as macOS's own icon
+    /// does, while a charge limit holds the charge ("Charging On Hold").
+    private var iconCharging: Bool {
+        guard let battery = monitor.battery else { return false }
+        return battery.isCharging || battery.isChargingOnHold(limit: monitor.chargeLimit)
     }
 
     /// The icon's fill, following the charge-limit setting like the text.
@@ -89,7 +97,7 @@ struct MenuBarLabel: View {
     private func content(_ style: MenuBarIconStyle, text: String, ink: NSColor?) -> some View {
         let showsIcon = symbolPosition != .none || text.isEmpty
         let iconHasMark = Self.iconHasMark(
-            percentInIcon: percentInIcon, charging: monitor.battery?.isCharging ?? false,
+            percentInIcon: percentInIcon, charging: iconCharging,
             pluggedIn: monitor.battery?.isExternalPowerConnected ?? false,
             systemIcon: SystemBatteryIcon.isAvailable)
         let leafOnIcon = style.showsLeaf && style.leafOnIcon && showsIcon && !iconHasMark
@@ -97,7 +105,8 @@ struct MenuBarLabel: View {
             ? StoredColour.color(leafColour) : ink.map(Color.init(nsColor:)) ?? .black
         let iconGroup = HStack(spacing: 2) {
             if showsIcon {
-                let icon = Self.icon(for: monitor.battery, level: iconLevel, showingPercentage: percentInIcon,
+                let icon = Self.icon(for: monitor.battery, level: iconLevel, charging: iconCharging,
+                                     showingPercentage: percentInIcon,
                                      colour: ink == nil ? .none : style.fill, ink: ink)
                 if leafOnIcon {
                     Self.withLeaf(icon, leafStyle: leafStyle)
@@ -192,20 +201,22 @@ struct MenuBarLabel: View {
     /// With `showingPercentage`, the charge is written inside it, as macOS can.
     /// With `ink`, everything but a coloured fill is drawn in it rather than as a template.
     /// `level` overrides the battery's own charge (see `menuBarChargeFraction`).
-    static func icon(for battery: MacBatterySnapshot?, level: Double? = nil, showingPercentage: Bool = false,
+    /// `charging` overrides whether the bolt shows (see `iconCharging`).
+    static func icon(for battery: MacBatterySnapshot?, level: Double? = nil, charging: Bool? = nil,
+                     showingPercentage: Bool = false,
                      colour: SystemBatteryIcon.Colour = .none, ink: NSColor? = nil) -> Image {
         if let battery, let image = SystemBatteryIcon.image(
-            level: level ?? battery.chargeFraction(style: .apple) ?? 0, charging: battery.isCharging,
+            level: level ?? battery.chargeFraction(style: .apple) ?? 0, charging: charging ?? battery.isCharging,
             pluggedIn: battery.isExternalPowerConnected, showingPercentage: showingPercentage,
             colour: colour, ink: ink) {
             return Image(nsImage: image)
         }
-        return Image(systemName: symbolName(for: battery, level: level))
+        return Image(systemName: symbolName(for: battery, level: level, charging: charging))
     }
 
-    static func symbolName(for battery: MacBatterySnapshot?, level: Double? = nil) -> String {
+    static func symbolName(for battery: MacBatterySnapshot?, level: Double? = nil, charging: Bool? = nil) -> String {
         guard let battery else { return "powerplug" }
-        if battery.isCharging { return "battery.100percent.bolt" }
+        if charging ?? battery.isCharging { return "battery.100percent.bolt" }
         switch level ?? battery.chargeFraction(style: .apple) ?? 0 {
         case 0.88...: return "battery.100percent"
         case 0.63..<0.88: return "battery.75percent"
@@ -523,7 +534,7 @@ struct MenuBarPanel: View {
         var parts = ["Power Source: \(source)"]
         if battery.isExternalPowerConnected && !battery.isCharging {
             // As macOS's Battery menu puts it when a limit is holding the charge.
-            if isChargingOnHold(battery) {
+            if battery.isChargingOnHold(limit: monitor.chargeLimit) {
                 parts.append("Charging On Hold")
             } else if battery.isFullyCharged {
                 parts.append("Fully Charged")
@@ -534,15 +545,6 @@ struct MenuBarPanel: View {
             parts.append("\(DurationFormat.readable(minutes)) \(battery.isCharging ? "until full" : "left")")
         }
         return parts.joined(separator: " · ")
-    }
-
-    /// Plugged in but not charging because a charge limit, Optimized Battery
-    /// Charging or a third-party limiter is holding the charge below full.
-    private func isChargingOnHold(_ battery: MacBatterySnapshot) -> Bool {
-        guard battery.isExternalPowerConnected, !battery.isCharging else { return false }
-        if battery.isChargingPausedBySettings { return true }
-        guard monitor.chargeLimit?.isLimiting == true else { return false }
-        return (battery.chargeFraction(style: .apple) ?? 1) < 0.995
     }
 
     /// Closes the panel once an action is chosen. Closing its window directly would

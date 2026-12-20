@@ -263,3 +263,29 @@ import Testing
         #expect(try store.reportedBlockers() == ["/b"])
     }
 }
+
+@Suite struct ChargingOnHoldTests {
+    /// Plugged in at 80%, not charging, as with macOS's Charge Limit at 80%.
+    static func heldAt80(notChargingReason: Int? = nil) -> MacBatterySnapshot {
+        var registry: [String: Any] = [
+            "CurrentCapacity": 80, "MaxCapacity": 100, "IsCharging": false, "ExternalConnected": true,
+            "FullyCharged": false, "InstantAmperage": 0, "Voltage": 12500,
+        ]
+        if let notChargingReason { registry["ChargerData"] = ["NotChargingReason": notChargingReason] }
+        return MacBatterySnapshot(registry: registry, smc: nil, powerSource: nil)
+    }
+
+    @Test func heldByTheMacOSLimitIsOnHold() {
+        #expect(Self.heldAt80().isChargingOnHold(limit: ChargeLimitStatus(macOSLimitPercent: 80)))
+    }
+
+    @Test func pausedBySystemSettingsIsOnHoldWithoutAKnownLimit() {
+        let paused = Self.heldAt80(notChargingReason: MacBatterySnapshot.pausedBySystemChargingSettings)
+        #expect(paused.isChargingOnHold(limit: nil))
+    }
+
+    @Test func pluggedInWithoutALimitIsNot() {
+        #expect(!Self.heldAt80().isChargingOnHold(limit: ChargeLimitStatus()))
+        #expect(!Self.heldAt80().isChargingOnHold(limit: nil))
+    }
+}
