@@ -960,18 +960,31 @@ private struct PanelButton: View {
 struct CalendarDayIcon: View {
     let day: String
 
+    /// Apple's own "21.calendar" symbol when the day is a plain 1–31 number;
+    /// otherwise (other numbering systems) a drawn calendar with the text inside.
+    private var symbolName: String? {
+        guard let n = Int(day), (1...31).contains(n) else { return nil }
+        let name = "\(n).calendar"
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? nil : name
+    }
+
     var body: some View {
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                .strokeBorder(lineWidth: 1.2)
-            UnevenRoundedRectangle(topLeadingRadius: 3.5, topTrailingRadius: 3.5, style: .continuous)
-                .frame(height: 3.5)
-            Text(day)
-                .font(.system(size: day.count > 2 ? 7 : 9, weight: .semibold))
-                .monospacedDigit()
-                .padding(.top, 3.5)
-                .frame(maxHeight: .infinity)
+        if let symbolName {
+            Image(systemName: symbolName)
+                .font(.system(size: 14, weight: .regular))
+        } else {
+            ZStack(alignment: .top) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .strokeBorder(lineWidth: 1.2)
+                UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                    .frame(height: 2.5)
+                Text(day)
+                    .font(.system(size: 8, weight: .medium))
+                    .monospacedDigit()
+                    .padding(.top, 2.5)
+                    .frame(maxHeight: .infinity)
+            }
+            .frame(width: 16, height: 14)
         }
-        .frame(width: 18, height: 15)
     }
 }
