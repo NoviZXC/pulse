@@ -489,3 +489,34 @@ import Testing
         #expect(items().isEmpty)
     }
 }
+
+struct PanelLayoutTests {
+    @Test func savedLayoutRoundTrips() {
+        let layout = PanelLayout(stored: "fan,-charge,health,battery,system,attention,-devices,significantEnergy")
+        #expect(layout.order.first == .fan)
+        #expect(layout.hidden == [.charge, .devices])
+        #expect(PanelLayout(stored: layout.stored) == layout)
+    }
+
+    @Test func missingAndUnknownBlocksAreRepaired() {
+        #expect(PanelLayout(stored: nil) == .standard)
+        let layout = PanelLayout(stored: "system,bogus,system,charge")
+        // Every block once; new ones after their default neighbour.
+        #expect(Set(layout.order) == Set(PanelBlock.allCases))
+        #expect(layout.order.count == PanelBlock.allCases.count)
+        #expect(Array(layout.order.prefix(3)) == [.system, .fan, .attention])
+        #expect(layout.order.firstIndex(of: .health)! == layout.order.firstIndex(of: .charge)! + 1)
+    }
+
+    @Test func separatorsSkipBetweenBars() {
+        let blocks: [PanelBlock] = [.charge, .health, .battery, .fan]
+        #expect((0..<blocks.count).map { PanelLayout.separatorBefore($0, in: blocks) } == [false, false, true, true])
+        #expect(PanelLayout.separatorBefore(0, in: [.system]))
+    }
+
+    @Test func visibleSkipsHiddenAndEmptyBlocks() {
+        let layout = PanelLayout(stored: "-charge")
+        #expect(layout.visible { $0 != .devices }.contains(.charge) == false)
+        #expect(layout.visible { $0 != .devices }.contains(.devices) == false)
+    }
+}

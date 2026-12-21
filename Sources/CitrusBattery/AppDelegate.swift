@@ -1,3 +1,4 @@
+import CitrusKit
 import AppKit
 import Combine
 import ServiceManagement
@@ -11,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var defaultsObserver: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.migratePanelLayout()
         applyDockIconPreference()
         if UserDefaults.standard.startHiddenAtLogin, Self.launchedAtLogin {
             // SwiftUI opens the main window just after launch; hide it once it's
@@ -161,6 +163,15 @@ extension UserDefaults {
     var showInMenuBar: Bool { object(forKey: PreferenceKey.showInMenuBar) as? Bool ?? true }
     var showDockIcon: Bool { object(forKey: PreferenceKey.showDockIcon) as? Bool ?? true }
     var startHiddenAtLogin: Bool { object(forKey: PreferenceKey.startHiddenAtLogin) as? Bool ?? true }
+
+    /// The panel's Devices block replaced a setting of its own; carry it over once.
+    func migratePanelLayout() {
+        guard string(forKey: PreferenceKey.panelLayout) == nil,
+              object(forKey: PreferenceKey.showDevicesInMenuBar) as? Bool == false else { return }
+        var layout = PanelLayout.standard
+        layout.hidden.insert(.devices)
+        set(layout.stored, forKey: PreferenceKey.panelLayout)
+    }
 }
 
 /// Open at login via SMAppService (macOS 13+). Only works from an app bundle.

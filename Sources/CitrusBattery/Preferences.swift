@@ -34,6 +34,7 @@ enum PreferenceKey {
     static let alertDeviceChargeEnabled = "alertDeviceChargeEnabled"
     static let alertDeviceChargePercent = "alertDeviceChargePercent"
     static let showDevicesInMenuBar = "showDevicesInMenuBar"
+    static let panelLayout = "panelLayout"
     static let chargeRelativeToLimit = "chargeRelativeToLimit"
     static let chargeVisibility = "chargeVisibility"
 

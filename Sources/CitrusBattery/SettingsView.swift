@@ -169,7 +169,6 @@ private struct MenuBarSettings: View {
     @AppStorage(PreferenceKey.batteryColouring) private var colouring = BatteryColouring.macOS
     @AppStorage(PreferenceKey.leafUsesColour) private var leafUsesColour = false
     @AppStorage(PreferenceKey.leafColour) private var leafColour = StoredColour.defaultLeaf
-    @AppStorage(PreferenceKey.showDevicesInMenuBar) private var showDevices = true
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
     @AppStorage(PreferenceKey.chargeRelativeToLimit) private var relativeToLimit = false
@@ -298,11 +297,7 @@ private struct MenuBarSettings: View {
                 }
             }
 
-            Section {
-                Toggle("Show connected iPhones and iPads", isOn: $showDevices)
-            } header: {
-                Text("Menu bar panel")
-            }
+            PanelLayoutSettings()
         }
     }
 
@@ -721,5 +716,80 @@ private struct FlowLayout: Layout {
             rows[rows.count - 1] = row
         }
         return rows
+    }
+}
+
+/// The panel's blocks: a checkbox to show each and drag to reorder them.
+private struct PanelLayoutSettings: View {
+    @AppStorage(PreferenceKey.panelLayout) private var storedLayout = PanelLayout.standard.stored
+
+    var body: some View {
+        Section {
+            List {
+                ForEach(layout.order) { block in
+                    HStack(spacing: 8) {
+                        Toggle(isOn: shown(block)) {
+                            Label(block.title, systemImage: block.systemImage)
+                        }
+                        .toggleStyle(.checkbox)
+                        Spacer()
+                        Image(systemName: "line.3.horizontal")
+                            .foregroundStyle(.tertiary)
+                            .help("Drag to reorder")
+                    }
+                }
+                .onMove { from, to in
+                    var layout = layout
+                    layout.order.move(fromOffsets: from, toOffset: to)
+                    storedLayout = layout.stored
+                }
+            }
+            .frame(height: CGFloat(PanelBlock.allCases.count) * 26 + 8)
+            .scrollDisabled(true)
+            Button("Restore Default") { storedLayout = PanelLayout.standard.stored }
+                .disabled(layout == .standard)
+        } header: {
+            Text("Menu bar panel")
+        } footer: {
+            SettingsNote("Drag to change the order. A block with nothing to show stays hidden, such as Devices with no iPhone or iPad connected.")
+        }
+    }
+
+    private var layout: PanelLayout { PanelLayout(stored: storedLayout) }
+
+    private func shown(_ block: PanelBlock) -> Binding<Bool> {
+        Binding(get: { !layout.hidden.contains(block) }, set: { show in
+            var layout = layout
+            if show { layout.hidden.remove(block) } else { layout.hidden.insert(block) }
+            storedLayout = layout.stored
+        })
+    }
+}
+
+extension PanelBlock {
+    var title: String {
+        switch self {
+        case .charge: "Charge"
+        case .health: "Health"
+        case .battery: "Battery"
+        case .system: "System"
+        case .fan: "Fan"
+        case .attention: "Needs Attention"
+        case .significantEnergy: "Using Significant Energy"
+        case .devices: "Devices"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .charge: "battery.75percent"
+        case .health: "heart"
+        case .battery: "list.bullet"
+        case .system: "bolt"
+        case .fan: "fan"
+        case .attention: "exclamationmark.triangle"
+        case .significantEnergy: "flame"
+        case .devices: "iphone"
+        }
     }
 }
