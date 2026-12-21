@@ -1,10 +1,9 @@
 import CitrusKit
 import SwiftUI
 
-/// The sections of the Settings page.
 /// The tabs of the Settings window.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, menuBar, alerts, data
+    case general, menuBar, panel, alerts, data
 
     var id: String { rawValue }
 
@@ -12,6 +11,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: "General"
         case .menuBar: "Menu Bar"
+        case .panel: "Panel"
         case .alerts: "Alerts"
         case .data: "Data"
         }
@@ -21,6 +21,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .menuBar: "menubar.rectangle"
+        case .panel: "rectangle.grid.1x2"
         case .alerts: "bell.badge"
         case .data: "externaldrive"
         }
@@ -40,10 +41,18 @@ struct SettingsWindow: View {
                     .tag(section)
             }
         }
-        .frame(width: 580)
     }
 
+    @ViewBuilder
     private func tab(_ section: SettingsSection) -> some View {
+        if section == .panel {
+            PanelSettings()
+        } else {
+            form(section).frame(width: 580)
+        }
+    }
+
+    private func form(_ section: SettingsSection) -> some View {
         Form {
             switch section {
             case .general:
@@ -52,6 +61,8 @@ struct SettingsWindow: View {
                 BatterySettings()
             case .menuBar:
                 MenuBarSettings()
+            case .panel:
+                EmptyView()
             case .alerts:
                 NotificationSettings()
                 AppAlertSettings()
@@ -297,7 +308,6 @@ private struct MenuBarSettings: View {
                 }
             }
 
-            PanelLayoutSettings()
         }
     }
 
@@ -719,6 +729,36 @@ private struct FlowLayout: Layout {
     }
 }
 
+/// The panel's blocks beside a live preview of the panel they make.
+private struct PanelSettings: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            Form { PanelLayoutSettings() }
+                .formStyle(.grouped)
+                .frame(width: 420)
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Preview")
+                    .font(.headline)
+                    .padding(.horizontal, 4)
+                ScrollView {
+                    // The real panel, with this Mac's data; looking only.
+                    MenuBarPanel()
+                        .allowsHitTesting(false)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+                        .padding(1)
+                }
+                .scrollIndicators(.never)
+            }
+            .padding(20)
+            .frame(width: 352)
+            .background(Color(nsColor: .underPageBackgroundColor))
+        }
+        .frame(height: 640)
+    }
+}
+
 /// The panel's blocks: a checkbox to show each and drag to reorder them.
 private struct PanelLayoutSettings: View {
     @AppStorage(PreferenceKey.panelLayout) private var storedLayout = PanelLayout.standard.stored
@@ -729,9 +769,20 @@ private struct PanelLayoutSettings: View {
                 ForEach(layout.order) { block in
                     HStack(spacing: 8) {
                         Toggle(isOn: shown(block)) {
-                            Label(block.title, systemImage: block.systemImage)
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Image(systemName: block.systemImage)
+                                    .frame(width: 18)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(block.title)
+                                    Text(block.contents)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
                         }
                         .toggleStyle(.checkbox)
+                        .padding(.vertical, 2)
                         Spacer()
                         Image(systemName: "line.3.horizontal")
                             .foregroundStyle(.tertiary)
@@ -744,7 +795,7 @@ private struct PanelLayoutSettings: View {
                     storedLayout = layout.stored
                 }
             }
-            .frame(height: CGFloat(PanelBlock.allCases.count) * 26 + 8)
+            .frame(height: CGFloat(PanelBlock.allCases.count) * 44 + 8)
             .scrollDisabled(true)
             Button("Restore Default") { storedLayout = PanelLayout.standard.stored }
                 .disabled(layout == .standard)
@@ -777,6 +828,20 @@ extension PanelBlock {
         case .attention: "Needs Attention"
         case .significantEnergy: "Using Significant Energy"
         case .devices: "Devices"
+        }
+    }
+
+    /// What the block shows, for choosing it.
+    var contents: String {
+        switch self {
+        case .charge: "Charge percentage and bar"
+        case .health: "Maximum capacity and bar"
+        case .battery: "Cycles, temperature, charge limit, Low Power Mode"
+        case .system: "Power the Mac draws; battery charging or discharging"
+        case .fan: "Fan speed, CPU temperature, speed range"
+        case .attention: "Up to 4: heavy apps, drain, sleep blockers"
+        case .significantEnergy: "Apps macOS flags for energy use"
+        case .devices: "Connected iPhones and iPads with their charge"
         }
     }
 

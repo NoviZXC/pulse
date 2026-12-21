@@ -138,7 +138,7 @@ enum ReadmeScreenshots {
             navigator.settingsSection = section
             try capture(dependencies(SettingsWindow())
                             .environmentObject(Notifier(monitor: monitor, iosDevices: devices)),
-                        title: section.title, size: NSSize(width: 580, height: section == .menuBar ? 700 : 580),
+                        title: section.title, size: NSSize(width: section == .panel ? 780 : 580, height: section == .menuBar || section == .panel ? 700 : 580),
                         to: directory.appendingPathComponent("settings-\(section.rawValue).png"))
         }
         try capture(dependencies(LifetimeAnalyzer()), title: "Battery Lifetime Data", size: NSSize(width: 920, height: 690),
