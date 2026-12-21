@@ -44,6 +44,12 @@ Free software under the GPL v3.
 - **Charge limit aware.** A small dot after the percentage when a charge limit is
   holding the charge, the option to show charge relative to the limit, and the
   choice to show the percentage always, only on the charger or only on battery.
+- **The date in the menu bar.** The day inside a small calendar, or the date,
+  weekday or day and month, formatted like the macOS clock for your region.
+- **Private by design.** Pulse sends nothing anywhere: battery, power and app
+  history stay on your Mac, and iPhones and iPads are read over USB or your own
+  network. The only connection it can make is to this repository, to check for
+  updates.
 - **A native interface.** Laid out like macOS's own apps: a sidebar, one time range
   shared by every page, a separate Settings window (⌘,), grouped forms and
   keyboard shortcuts (⌘1–⌘6).
@@ -145,7 +151,8 @@ Click any screenshot to see it at full resolution. They follow your GitHub theme
 **Menu bar and notifications**
 - macOS's own battery icon, with a bolt while charging, or status text built from
   the items you pick: charge, cycles, temperature, health, time remaining, charge
-  status, system usage, battery in/out and charger.
+  status, system usage, battery in/out, charger, and the day, date or weekday.
+  Drag the items to put them in any order, and the battery icon before or after.
 - A panel with the blocks you choose, in the order you choose.
 - Notifications for low charge, low time remaining, fully charged, an iPhone or iPad
   reaching a chosen level, and the app alerts above.
