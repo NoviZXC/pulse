@@ -1,6 +1,6 @@
 **Download for your Mac** (macOS 14 or later):
-[Apple Silicon](https://github.com/NoviZXC/pulse/releases/download/v1.0/Pulse-1.0-arm64-macOS14.0.zip) ·
-[Intel](https://github.com/NoviZXC/pulse/releases/download/v1.0/Pulse-1.0-x86_64-macOS14.0.zip)
+[Apple Silicon](https://github.com/NoviZXC/pulse/releases/download/pulse-v1.0/Pulse-1.0-arm64-macOS14.0.zip) ·
+[Intel](https://github.com/NoviZXC/pulse/releases/download/pulse-v1.0/Pulse-1.0-x86_64-macOS14.0.zip)
 
 Extract the ZIP and drag **Pulse.app** into **Applications**. The app is ad hoc
 signed and not notarized, so the first time macOS may block it: allow it once in

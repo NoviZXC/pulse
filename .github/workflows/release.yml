@@ -3,7 +3,8 @@ name: Build and release
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    # Pulse's own tags; the fork keeps Citrus Battery's v1.0–v1.3.3.
+    tags: ['pulse-v*']
   pull_request:
   workflow_dispatch:
 
@@ -36,8 +37,8 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check release tag matches VERSION
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+        if: startsWith(github.ref, 'refs/tags/pulse-v')
+        run: test "$GITHUB_REF_NAME" = "pulse-v$(cat VERSION)"
       - name: Install build tools
         # Not librsvg: Homebrew has no prebuilt copy for Intel, and building it
         # takes longer than the job may run. The app icon comes pre-rendered.
@@ -94,7 +95,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/pulse-v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -119,12 +120,13 @@ jobs:
           shopt -s nullglob
           appcasts=(dist/appcast-*.xml)
           flags=()
-          if [[ "${GITHUB_REF_NAME#v}" == 0.* || "$GITHUB_REF_NAME" == *-* ]]; then
+          version="${GITHUB_REF_NAME#pulse-v}"
+          if [[ "$version" == 0.* || "$version" == *-* ]]; then
             flags+=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 "${appcasts[@]}" \
             --draft \
-            --verify-tag --title "Pulse ${GITHUB_REF_NAME#v}" \
+            --verify-tag --title "Pulse $version" \
             --notes-file docs/RELEASE-NOTES.md "${flags[@]}"
           # All archives and signed feeds must be available before this becomes
           # the latest stable release used by installed applications.
