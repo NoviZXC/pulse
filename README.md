@@ -159,10 +159,11 @@ Click any screenshot to see it at full resolution. They follow your GitHub theme
 
 ## Install
 
-There's no prebuilt release of Pulse yet: build it from source (below) and drag
-`dist/Pulse.app` into **Applications**. The app is ad hoc signed and not notarized,
-so the first time macOS may ask you to allow it in **System Settings → Privacy &
-Security → Open Anyway**.
+Download the [latest release](https://github.com/NoviZXC/pulse/releases/latest):
+the ZIP with `arm64` for Apple Silicon (M1 or later) or `x86_64` for Intel. Extract
+it and drag **Pulse.app** into **Applications**. Pulse is ad hoc signed and not
+notarized, so the first time macOS may block it: allow it once in **System
+Settings → Privacy & Security → Open Anyway**. Or build it from source, below.
 
 ## Building
 
