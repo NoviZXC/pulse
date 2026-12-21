@@ -16,9 +16,20 @@ struct AppCommands: Commands {
             Button("About Pulse") { AboutCitrusBattery.show() }
             CheckForUpdatesButton(updater: updater)
         }
-        CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { show(.settings) }
-                .keyboardShortcut(",")
+        CommandGroup(before: .toolbar) {
+            Button("Overview") { show(.overview) }
+                .keyboardShortcut("1")
+            Button("Battery") { show(.battery) }
+                .keyboardShortcut("2")
+            Button("Energy") { show(.energy) }
+                .keyboardShortcut("3")
+            Button("Activity") { show(.activity) }
+                .keyboardShortcut("4")
+            Button("Sleep") { show(.sleep) }
+                .keyboardShortcut("5")
+            Button("History") { show(.history) }
+                .keyboardShortcut("6")
+            Divider()
         }
         CommandGroup(after: .toolbar) {
             Button("Refresh") { monitor.refresh() }
@@ -26,14 +37,19 @@ struct AppCommands: Commands {
             Button("Refresh iPhone/iPad") { iosDevices.refresh() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             Divider()
-            Button("History") { show(.history) }
-                .keyboardShortcut("y")
-            Button("Sleep") { show(.sleep) }
+            Button("Show or Hide Inspector") {
+                // Shown unless turned off, as on the Activity page.
+                let shown = UserDefaults.standard.object(forKey: "activityInspector") as? Bool ?? true
+                UserDefaults.standard.set(!shown, forKey: "activityInspector")
+                show(.activity)
+            }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+            Divider()
             Button("Advanced Viewer") {
                 LaunchState.shared.windowRequested()
                 openWindow(id: "advanced", value: advancedTarget)
             }
-                .keyboardShortcut("i", modifiers: [.command, .option])
+                .keyboardShortcut("a", modifiers: [.command, .option])
             Button("Battery Lifetime Data") {
                 navigator.lifetimeTarget = advancedTarget
                 LaunchState.shared.windowRequested()
@@ -101,6 +117,7 @@ enum AboutCitrusBattery {
 enum CitrusURL {
     enum Route: Equatable {
         case select(SidebarItem)
+        case settings
         case advanced(String)
         case lifetime(String)
     }
@@ -109,11 +126,14 @@ enum CitrusURL {
         guard url.scheme?.lowercased() == "pulse" else { return nil }
         let id = url.pathComponents.dropFirst().first
         switch url.host?.lowercased() {
-        case "mac", nil: return .select(.thisMac)
+        case "mac", "overview", nil: return .select(.overview)
+        case "battery": return .select(.battery)
+        case "energy": return .select(.energy)
+        case "activity": return .select(.activity)
         case "history": return .select(.history)
         case "sleep": return .select(.sleep)
-        case "processes": return .select(.processes)
-        case "settings": return .select(.settings)
+        case "processes": return .select(.activity)
+        case "settings": return .settings
         case "device": return id.map { .select(.device($0)) }
         case "advanced": return .advanced(id ?? AdvancedTarget.mac)
         case "lifetime": return .lifetime(id ?? AdvancedTarget.mac)

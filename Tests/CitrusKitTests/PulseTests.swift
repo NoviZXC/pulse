@@ -215,6 +215,25 @@ import Testing
             == ["/busy", "/idle"])
     }
 
+    @Test func batteryOnlyCountsReadingsTakenOnBattery() throws {
+        let store = try ProcessStore(url: nil)
+        try store.record(["/app": AppUsage(joules: 10, cpuSeconds: 6)], interval: 60, at: now.addingTimeInterval(-120),
+                         onBattery: false)
+        try store.record(["/app": AppUsage(joules: 4, cpuSeconds: 3)], interval: 60, at: now, onBattery: true)
+        let since = now.addingTimeInterval(-3600)
+        #expect(try store.totals(since: since).first?.cpuSeconds == 9)
+        #expect(try store.totals(since: since, onBatteryOnly: true).first?.cpuSeconds == 3)
+        let series = try store.series(app: "/app", since: since, bucket: 3600, now: now, onBatteryOnly: true)
+        #expect(series.map(\.cores).reduce(0, +) * 3600 == 3)
+        // Hourly totals don't record the power source, so the filter doesn't apply.
+        #expect(try store.totals(since: since, from: .hours, onBatteryOnly: true).first?.cpuSeconds == 9)
+        do {
+            try store.clearActivity()
+            #expect(try store.totals(since: .distantPast).isEmpty)
+            #expect(try store.totals(since: .distantPast, from: .hours).isEmpty)
+        }
+    }
+
     @Test func detailForSevenDaysHourlyForNinety() throws {
         let store = try ProcessStore(url: nil)
         let old = now.addingTimeInterval(-8 * 86_400)
@@ -393,5 +412,111 @@ import Testing
         #expect(MenuBarFormatter.render("%SYSWATT% · %CHARGE%", values: values) == "5.0 W")
         values.showsCharge = true
         #expect(MenuBarFormatter.render("%CHARGE% · %SYSWATT%", values: values) == "80% · 5.0 W")
+    }
+}
+
+@Suite struct TimeRangeTests {
+    @Test func unsupportedRangesFallBackToTheNearest() {
+        #expect(TimeRange.week.nearest(in: [.hour, .day, .week]) == .week)
+        #expect(TimeRange.quarter.nearest(in: [.hour, .day, .week]) == .week)
+        #expect(TimeRange.hour.nearest(in: [.week, .month, .quarter]) == .week)
+        // Closest by ratio: a week is 7 days, an hour is 1/24 of one.
+        #expect(TimeRange.day.nearest(in: [.hour, .week]) == .week)
+    }
+
+    @Test func bucketsKeepChartsSmall() {
+        for range in TimeRange.allCases {
+            #expect(range.duration / range.bucket <= 200)
+        }
+    }
+}
+
+@Suite struct AttentionTests {
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+
+    private func items(failures: [String] = [], advice: [BatteryAdvice] = [],
+                       blockers: [SleepBlocker] = [], events: [ProcessEvent] = [],
+                       ignored: Set<String> = [], limit: Int = 5) -> [AttentionItem] {
+        Attention.items(failures: failures, advice: advice, blockers: blockers.map { ($0, "detail") },
+                        events: events, ignoredApps: ignored, name: { ($0 as NSString).lastPathComponent },
+                        now: now, limit: limit)
+    }
+
+    @Test func mostSevereFirstThenNewest() {
+        let result = items(failures: ["Permanent failure"],
+                           advice: [BatteryAdvice(level: .info, message: "fyi"),
+                                    BatteryAdvice(level: .caution, message: "Charger too weak")],
+                           blockers: [SleepBlocker(owner: "/Music", since: now.addingTimeInterval(-60))],
+                           events: [ProcessEvent(date: now.addingTimeInterval(-600), app: "/Xcode",
+                                                 kind: .sustainedCPU, value: 2),
+                                    ProcessEvent(date: now.addingTimeInterval(-60), app: "/Safari",
+                                                 kind: .batteryEnergy, value: 4)])
+        #expect(result.map(\.title) == ["Permanent failure", "Charger too weak", "Safari drew 4.0 W on battery",
+                                         "Xcode used 2.0 cores for a while", "Music is preventing sleep"])
+        #expect(result.last?.destination == .activity(app: "/Music"))
+    }
+
+    @Test func leavesOutQuietOldIgnoredAndRepeatedEvents() {
+        let result = items(events: [
+            ProcessEvent(date: now.addingTimeInterval(-60), app: "/A", kind: .spike, value: 3),
+            ProcessEvent(date: now.addingTimeInterval(-60), app: "/A", kind: .systemReport, value: 0.5),
+            ProcessEvent(date: now.addingTimeInterval(-2 * 86_400), app: "/B", kind: .sustainedCPU, value: 2),
+            ProcessEvent(date: now.addingTimeInterval(-60), app: "/C", kind: .sustainedCPU, value: 2),
+            ProcessEvent(date: now.addingTimeInterval(-60), app: "/D", kind: .sustainedCPU, value: 3),
+            ProcessEvent(date: now.addingTimeInterval(-120), app: "/D", kind: .sustainedCPU, value: 2),
+        ], ignored: ["/C"])
+        #expect(result.map(\.title) == ["D used 3.0 cores for a while"])
+    }
+
+    @Test func appKeepingTheMacAwakeIsListedOnce() {
+        let result = items(blockers: [SleepBlocker(owner: "/Music", since: now.addingTimeInterval(-3600))],
+                           events: [ProcessEvent(date: now.addingTimeInterval(-60), app: "/Music",
+                                                 kind: .sleepBlock, value: 45)])
+        #expect(result.map(\.title) == ["Music is preventing sleep"])
+    }
+
+    @Test func sleepAdviceOpensTheSleepPage() {
+        let result = Attention.items(failures: [], advice: [],
+                                     sleepAdvice: BatteryAdvice(level: .caution, message: "High drain asleep"),
+                                     blockers: [], events: [], ignoredApps: [], name: { $0 }, now: now)
+        #expect(result.map(\.destination) == [.sleep])
+        #expect(result.first?.severity == .warning)
+    }
+
+    @Test func keepsToTheLimit() {
+        let failures = (1...8).map { "Failure \($0)" }
+        #expect(items(failures: failures, limit: 4).count == 4)
+        #expect(items().isEmpty)
+    }
+}
+
+struct PanelLayoutTests {
+    @Test func savedLayoutRoundTrips() {
+        let layout = PanelLayout(stored: "fan,-charge,health,battery,system,attention,-devices,significantEnergy")
+        #expect(layout.order.first == .fan)
+        #expect(layout.hidden == [.charge, .devices])
+        #expect(PanelLayout(stored: layout.stored) == layout)
+    }
+
+    @Test func missingAndUnknownBlocksAreRepaired() {
+        #expect(PanelLayout(stored: nil) == .standard)
+        let layout = PanelLayout(stored: "system,bogus,system,charge")
+        // Every block once; new ones after their default neighbour.
+        #expect(Set(layout.order) == Set(PanelBlock.allCases))
+        #expect(layout.order.count == PanelBlock.allCases.count)
+        #expect(Array(layout.order.prefix(3)) == [.system, .fan, .attention])
+        #expect(layout.order.firstIndex(of: .health)! == layout.order.firstIndex(of: .charge)! + 1)
+    }
+
+    @Test func separatorsSkipBetweenBars() {
+        let blocks: [PanelBlock] = [.charge, .health, .battery, .fan]
+        #expect((0..<blocks.count).map { PanelLayout.separatorBefore($0, in: blocks) } == [false, false, true, true])
+        #expect(PanelLayout.separatorBefore(0, in: [.system]))
+    }
+
+    @Test func visibleSkipsHiddenAndEmptyBlocks() {
+        let layout = PanelLayout(stored: "-charge")
+        #expect(layout.visible { $0 != .devices }.contains(.charge) == false)
+        #expect(layout.visible { $0 != .devices }.contains(.devices) == false)
     }
 }

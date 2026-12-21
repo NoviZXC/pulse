@@ -1,6 +1,6 @@
 #!/bin/bash
-# Build the iPhone/iPad libraries from pinned source releases for macOS 13, so
-# the app runs on macOS 13 or later. Homebrew's bottles target the macOS
+# Build the iPhone/iPad libraries from pinned source releases for macOS 14, so
+# the app runs on macOS 14 or later. Homebrew's bottles target the macOS
 # version of the machine that built them and would raise the app's minimum.
 #
 # Installs into .build/deps (or $CITRUS_DEPS_PREFIX) for the host architecture.
@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PREFIX="${CITRUS_DEPS_PREFIX:-$PWD/.build/deps}"
-TARGET="${CITRUS_MIN_MACOS:-13.0}"
+TARGET="${CITRUS_MIN_MACOS:-14.0}"
 ARCH="$(uname -m)"
 JOBS="$(sysctl -n hw.ncpu)"
 

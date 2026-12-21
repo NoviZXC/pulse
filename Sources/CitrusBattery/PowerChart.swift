@@ -3,40 +3,38 @@ import CitrusKit
 import SwiftUI
 
 /// System power over a chosen period, with the times the Mac slept shaded.
-struct PowerChart: View {
+struct PowerChart<Extra: View>: View {
     /// Readings from the last two minutes, every few seconds.
     let live: [PowerSample]
     /// Saved minutes and sleeps from the last 30 days.
     let minutes: [PowerMinute]
     let sleeps: [DateInterval]
-    @AppStorage(PreferenceKey.powerChartPeriod) private var chosenPeriod = PowerPeriod.live
+    /// More charts on the same time axis, drawn above the sleep strip: given the
+    /// domain and the hovered moment, which they share.
+    var extra: (ClosedRange<Date>, Binding<Date?>) -> Extra
+    @AppStorage(PreferenceKey.timeRange) private var chosenRange = TimeRange.day
+    @AppStorage(PreferenceKey.powerChartLive) private var showsLive = false
     @ViewState private var selection: Date?
     /// What the history charts draw, kept until the readings, period or minute change.
     @ViewState private var cache = HistoryChartCache()
 
-    private static let sleepColour = Color.indigo
+    private static var sleepColour: Color { .indigo }
 
-    /// Longer periods appear once there are records to fill them.
-    private var periods: [PowerPeriod] {
-        let start = [minutes.first?.start, sleeps.first?.start].compactMap { $0 }.min()
-        return PowerPeriod.available(recordedSince: start, now: Date())
-    }
-
-    /// The chosen period, or the longest offered if it isn't (yet) available.
+    /// The last two minutes, or the window's time range (30 days at most).
     private var period: PowerPeriod {
-        periods.contains(chosenPeriod) ? chosenPeriod : periods.last ?? .live
+        if showsLive { return .live }
+        let saved = PowerPeriod.allCases.filter { $0 != .live }
+        return TimeRange.nearest(to: chosenRange.duration, in: saved, length: \.duration) ?? .day
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Picker("Period", selection: Binding(get: { period }, set: { chosenPeriod = $0 })) {
-                    ForEach(periods) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 300)
+                Text(period.axisTitle).foregroundStyle(.secondary)
                 Spacer()
+                Toggle("Live", isOn: $showsLive)
+                    .toggleStyle(.button)
+                    .help("Show the last two minutes, updated every few seconds")
             }
             if period == .live {
                 liveChart
@@ -44,7 +42,7 @@ struct PowerChart: View {
                 historyCharts(now: Date())
             }
         }
-        .onChange(of: chosenPeriod) { _ in selection = nil }
+        .onChange(of: period) { _, _ in selection = nil }
     }
 
     // MARK: Live
@@ -131,6 +129,7 @@ struct PowerChart: View {
             .chartYAxis { valueAxis(values: .automatic(desiredCount: 3)) { "\($0) W" } }
             .selectable($selection)
             .frame(height: 80)
+            extra(domain, $selection)
             sleepStrip(sleeps, domain: domain, title: axisTitle(domain: domain, now: now))
             legend(hasCharge: hasCharge, hasCharging: hasCharging, hasSleep: !sleeps.isEmpty)
         }
@@ -148,8 +147,7 @@ struct PowerChart: View {
     /// A line at the hovered moment; labelled with its time on the top chart.
     @ChartContentBuilder
     private func selectionRule(labelled: Bool = false) -> some ChartContent {
-        // Hovering needs macOS 14 (see selectable), so selection is nil before it.
-        if #available(macOS 14, *), let selection {
+        if let selection {
             if labelled {
                 rule(at: selection)
                     .annotation(position: .top, spacing: 2,
@@ -349,7 +347,7 @@ struct PowerChart: View {
     }
 }
 
-private extension View {
+extension View {
     /// The time axis title, centred under the chart.
     @ViewBuilder
     func timeAxisTitle(_ title: String?) -> some View {
@@ -362,14 +360,15 @@ private extension View {
         }
     }
 
-    /// Hover to inspect a moment; needs macOS 14.
-    @ViewBuilder
+    /// Hover to inspect a moment.
     func selectable(_ selection: Binding<Date?>) -> some View {
-        if #available(macOS 14, *) {
-            chartXSelection(value: selection)
-        } else {
-            self
-        }
+        chartXSelection(value: selection)
+    }
+}
+
+extension PowerChart where Extra == EmptyView {
+    init(live: [PowerSample], minutes: [PowerMinute], sleeps: [DateInterval]) {
+        self.init(live: live, minutes: minutes, sleeps: sleeps) { _, _ in EmptyView() }
     }
 }
 

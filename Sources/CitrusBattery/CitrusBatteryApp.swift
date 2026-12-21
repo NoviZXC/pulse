@@ -178,6 +178,17 @@ struct CitrusBatteryApp: App {
             AppCommands(monitor: monitor, navigator: navigator, iosDevices: iosDevices, updater: appDelegate.updater)
         }
 
+        Settings {
+            SettingsWindow()
+                .environmentObject(monitor)
+                .environmentObject(history)
+                .environmentObject(navigator)
+                .environmentObject(iosDevices)
+                .environmentObject(notifier)
+                .environmentObject(processes)
+                .environmentObject(appDelegate.updater)
+        }
+
         WindowGroup("Advanced Viewer", id: "advanced", for: String.self) { $target in
             AdvancedViewer(target: target ?? AdvancedTarget.mac)
                 .environmentObject(monitor)
@@ -198,6 +209,8 @@ struct CitrusBatteryApp: App {
         MenuBarExtra(isInserted: $showInMenuBar) {
             MenuBarPanel()
                 .environmentObject(monitor)
+                .environmentObject(processes)
+                .environmentObject(history)
                 .environmentObject(navigator)
                 .environmentObject(iosDevices)
                 .environmentObject(appDelegate.updater)
@@ -300,6 +313,10 @@ enum Snapshot {
                     MenuBarSnapshotLabel(format: format)
                 }
                 MenuBarPanel()
+                    .environmentObject(ProcessMonitorController(battery: monitor, store: try? ProcessStore()))
+                    // In memory: the snapshot never writes to the real history.
+                    .environmentObject(HistoryController(monitor: monitor, iosDevices: IOSDeviceMonitor(),
+                                                         store: try? HistoryStore(url: nil)))
                     .environmentObject(AppUpdater())
                     .environmentObject(IOSDeviceMonitor())
             }
@@ -313,12 +330,12 @@ enum Snapshot {
             let trend = (try? store?.entries(deviceSerial: serial)).flatMap { HealthForecast.trend(entries: $0) }
             let since = Date().addingTimeInterval(-PowerTimeline.retention)
             let thermalStore = try? ProcessStore()
-            view = AnyView(MacDetailContent(trend: trend, sleepSessions: (try? store?.sleepSessions()) ?? [],
-                                            powerMinutes: (try? store?.powerMinutes(since: since)) ?? [],
-                                            sleepPeriods: (try? store?.sleepPeriods(since: since)) ?? [],
-                                            thermalStore: thermalStore,
-                                            preloadedThermal: (try? thermalStore?.thermalSeries(
-                                                since: Date().addingTimeInterval(-3600), bucket: 60)) ?? [])
+            _ = trend
+            view = AnyView(EnergyContent(powerMinutes: (try? store?.powerMinutes(since: since)) ?? [],
+                                         sleepPeriods: (try? store?.sleepPeriods(since: since)) ?? [],
+                                         thermalStore: thermalStore,
+                                         preloadedThermal: (try? thermalStore?.thermalSeries(
+                                             since: Date().addingTimeInterval(-86_400), bucket: 600)) ?? [])
                 .environmentObject(monitor)
                 .environmentObject(Navigator())
                 .frame(width: 720)

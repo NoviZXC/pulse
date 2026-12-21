@@ -422,54 +422,23 @@ struct MenuBarPanel: View {
     @EnvironmentObject private var iosDevices: IOSDeviceMonitor
     @EnvironmentObject private var updater: AppUpdater
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(PreferenceKey.showDevicesInMenuBar) private var showDevices = true
+    @AppStorage(PreferenceKey.panelLayout) private var storedLayout = PanelLayout.standard.stored
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
+    @EnvironmentObject private var processes: ProcessMonitorController
+    @EnvironmentObject private var history: HistoryController
     @StateObject private var energy = SignificantEnergyMonitor()
     @StateObject private var sleepBlockers = SleepBlockerMonitor()
+    @ViewState private var events: [ProcessEvent] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            let attention = attentionItems
+            let blocks = layout.visible { hasContent($0, attention: attention) }
             if let battery = monitor.battery {
                 header(battery)
-                MenuMeter(title: "Charge", fraction: battery.chargeFraction(style: capacityStyle),
-                          decimals: capacityStyle == .raw, tint: .green)
-                MenuMeter(title: "Health", fraction: battery.healthFraction, decimals: true,
-                          tint: healthColour(battery.healthFraction))
-                MenuSeparator()
-                MenuSectionHeader("Details")
-                ValueRow("Cycles", battery.cycleCount.map(String.init))
-                ValueRow("Temperature", battery.temperatureCelsius.map(temperatureUnit.format(celsius:)))
-                if monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil {
-                    FanRow(thermal: monitor.thermal, unit: temperatureUnit)
-                }
-                ValueRow("System usage", monitor.displayedSystemWatts.map { String(format: "%.1f W", $0) })
-                let flow = BatteryFlow.describe(battery)
-                ValueRow(flow.title, flow.value)
-                if let limit = monitor.chargeLimit?.macOSLimitPercent {
-                    ValueRow("Charge Limit", "\(limit)%")
-                }
-                if monitor.isLowPowerModeEnabled {
-                    ValueRow("Low Power Mode", "On")
-                }
-                if let apps = energy.apps {
-                    MenuSeparator()
-                    if apps.isEmpty {
-                        Text("No Apps Using Significant Energy")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .menuRowPadding(vertical: 4)
-                    } else {
-                        MenuSectionHeader("Using Significant Energy")
-                        ForEach(apps) { EnergyAppRow(app: $0) }
-                    }
-                }
-                if !sleepBlockers.blockers.isEmpty {
-                    MenuSeparator()
-                    MenuSectionHeader("Preventing Sleep")
-                    ForEach(sleepBlockers.blockers) { SleepBlockerRow(blocker: $0) }
-                }
             } else {
                 Text(monitor.marketingName ?? "This Mac")
                     .font(.system(size: 13, weight: .semibold))
@@ -477,31 +446,26 @@ struct MenuBarPanel: View {
                 Text("No battery found")
                     .foregroundStyle(.secondary)
                     .menuRowPadding()
-                if monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil {
-                    MenuSeparator()
-                    FanRow(thermal: monitor.thermal, unit: temperatureUnit)
-                }
             }
-
-            if showDevices, !iosDevices.devices.isEmpty {
-                MenuSeparator()
-                MenuSectionHeader("Devices")
-                ForEach(iosDevices.devices) { device in
-                    MenuItem(action: { show(.device(device.udid)) }) {
-                        DevicePanelRow(device: device)
-                    }
-                }
+            ForEach(Array(blocks.enumerated()), id: \.element) { index, block in
+                if PanelLayout.separatorBefore(index, in: blocks) { MenuSeparator() }
+                content(of: block, attention: attention)
             }
 
             MenuSeparator()
-            PanelButton("Open Pulse") { show(.thisMac) }
+            PanelButton("Open Pulse") { show(.overview) }
+            PanelButton("Activity…") { show(.activity) }
             PanelButton("History…") { show(.history) }
             MenuSeparator()
             PanelButton("Battery Settings…") {
                 closePanel()
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
             }
-            PanelButton("Settings…") { show(.settings) }
+            PanelButton("Settings…") {
+                closePanel()
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
+            }
             if updater.isPackaged {
                 PanelButton("Check for Updates…") {
                     closePanel()
@@ -524,6 +488,105 @@ struct MenuBarPanel: View {
             energy.stop()
             sleepBlockers.stop()
         }
+        .task(id: processes.revision / 6) { await loadEvents() }
+    }
+
+    private var layout: PanelLayout { PanelLayout(stored: storedLayout) }
+
+    /// What needs a look, as on the Overview page; at most four.
+    private var attentionItems: [AttentionItem] {
+        MacAttention.items(monitor: monitor, sleeps: history.sleepSessions,
+                           blockers: sleepBlockers.blockers, events: events, limit: 4)
+    }
+
+    private func hasContent(_ block: PanelBlock, attention: [AttentionItem]) -> Bool {
+        switch block {
+        case .charge, .health, .battery, .system: monitor.battery != nil
+        case .fan: monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil
+        case .attention: !attention.isEmpty
+        case .significantEnergy: !(energy.apps ?? []).isEmpty
+        case .devices: !iosDevices.devices.isEmpty
+        }
+    }
+
+    @ViewBuilder
+    private func content(of block: PanelBlock, attention: [AttentionItem]) -> some View {
+        switch block {
+        case .charge:
+            if let battery = monitor.battery {
+                MenuMeter(title: "Charge", fraction: battery.chargeFraction(style: capacityStyle),
+                          decimals: capacityStyle == .raw, tint: .green)
+            }
+        case .health:
+            if let battery = monitor.battery {
+                MenuMeter(title: "Health", fraction: battery.healthFraction, decimals: true,
+                          tint: Level.health(battery.healthFraction).colour)
+            }
+        case .battery:
+            if let battery = monitor.battery {
+                MenuSectionHeader("Battery")
+                ValueRow("Cycles", battery.cycleCount.map(String.init))
+                ValueRow("Temperature", battery.temperatureCelsius.map(temperatureUnit.format(celsius:)))
+                if let limit = monitor.chargeLimit?.macOSLimitPercent {
+                    ValueRow("Charge Limit", "\(limit)%")
+                }
+                if monitor.isLowPowerModeEnabled {
+                    ValueRow("Low Power Mode", "On")
+                }
+            }
+        case .system:
+            if let battery = monitor.battery {
+                MenuSectionHeader("System")
+                ValueRow("Power", monitor.displayedSystemWatts.map { String(format: "%.1f W", $0) })
+                let flow = BatteryFlow.describe(battery)
+                ValueRow(flow.title, flow.value)
+            }
+        case .fan:
+            FanRow(thermal: monitor.thermal, unit: temperatureUnit)
+        case .attention:
+            MenuSectionHeader("Needs Attention")
+            ForEach(attention) { item in
+                MenuItem(action: { open(item.destination) }) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: item.symbol)
+                            .foregroundStyle(item.severity == .critical ? Color.red
+                                             : item.severity == .warning ? .orange : .secondary)
+                            .frame(width: 16)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title).lineLimit(2)
+                            if let detail = item.detail {
+                                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+        case .significantEnergy:
+            // macOS's own list, which Pulse's rules don't replace: it flags
+            // apps by Energy Impact, with no threshold to cross.
+            MenuSectionHeader("Using Significant Energy")
+            ForEach(energy.apps ?? []) { EnergyAppRow(app: $0) }
+        case .devices:
+            MenuSectionHeader("Devices")
+            ForEach(iosDevices.devices) { device in
+                MenuItem(action: { show(.device(device.udid)) }) {
+                    DevicePanelRow(device: device)
+                }
+            }
+        }
+    }
+
+    private func open(_ destination: AttentionItem.Destination) {
+        if case let .activity(app) = destination { navigator.focusedApp = app }
+        show(MacAttention.sidebarItem(destination))
+    }
+
+    private func loadEvents() async {
+        guard let store = processes.store else { return }
+        let since = Date().addingTimeInterval(-Attention.eventWindow)
+        let events = await Task.detached(priority: .utility) { (try? store.events(since: since)) ?? [] }.value
+        guard !Task.isCancelled else { return }
+        self.events = events
     }
 
     /// The Mac's name, with what's powering it underneath.
@@ -539,13 +602,6 @@ struct MenuBarPanel: View {
         .menuRowPadding(vertical: 6)
     }
 
-    private func healthColour(_ fraction: Double?) -> Color {
-        switch fraction ?? 1 {
-        case 0.8...: .green
-        case 0.6..<0.8: .yellow
-        default: .red
-        }
-    }
 
     private func statusLine(_ battery: MacBatterySnapshot) -> String {
         let source = battery.isExternalPowerConnected ? "Power Adapter" : "Battery"
@@ -588,7 +644,7 @@ struct MenuBarPanel: View {
     }
 }
 
-/// A percentage with a slim bar under it.
+/// A percentage with a slim bar under it, at the panel's size.
 private struct MenuMeter: View {
     let title: String
     let fraction: Double?
@@ -596,25 +652,8 @@ private struct MenuMeter: View {
     let tint: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(title)
-                Spacer(minLength: 12)
-                Text(fraction.map { decimals ? String(format: "%.1f%%", $0 * 100) : "\(Int(($0 * 100).rounded()))%" }
-                     ?? "—")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.12))
-                    Capsule().fill(tint)
-                        .frame(width: proxy.size.width * min(max(fraction ?? 0, 0), 1))
-                }
-            }
-            .frame(height: 6)
-        }
-        .menuRowPadding(vertical: 5)
+        MeterRow(title: title, fraction: fraction, tint: tint, decimals: decimals, compact: true)
+            .menuRowPadding(vertical: 5)
     }
 }
 
@@ -634,14 +673,7 @@ private struct FanRow: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.primary.opacity(0.12))
-                        Capsule().fill(tint(fan.fractionOfRange))
-                            .frame(width: max(6, proxy.size.width * fan.fractionOfRange))
-                    }
-                }
-                .frame(height: 6)
+                CapacityBar(fraction: fan.fractionOfRange, tint: Level.fan(fan.fractionOfRange).colour)
                 HStack {
                     Text(Self.rpm(fan.minimumRPM))
                     Spacer()
@@ -662,15 +694,8 @@ private struct FanRow: View {
         return "\(speed) · CPU \(unit.format(celsius: celsius))"
     }
 
-    static func rpm(_ value: Double) -> String { ThermalCard.rpm(value) }
+    static func rpm(_ value: Double) -> String { Format.rpm(value) }
 
-    private func tint(_ fraction: Double) -> Color {
-        switch fraction {
-        case ..<0.4: .green
-        case ..<0.75: .orange
-        default: .red
-        }
-    }
 }
 
 /// A label with its value right-aligned in grey, as in macOS's own status menus.
@@ -840,26 +865,6 @@ private struct EnergyAppRow: View {
     }
 }
 
-/// An app preventing sleep: its icon and name, with what it's doing underneath.
-private struct SleepBlockerRow: View {
-    let blocker: SleepBlocker
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(nsImage: AppIdentity.icon(blocker.owner))
-                .resizable()
-                .frame(width: 18, height: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(AppIdentity.name(blocker.owner)).lineLimit(1)
-                Text(SleepBlockerText.detail(blocker))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .menuRowPadding()
-    }
-}
 
 /// A full-width menu item with the hover highlight of a macOS menu.
 private struct MenuItem<Label: View>: View {

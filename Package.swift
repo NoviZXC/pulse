@@ -2,7 +2,7 @@
 import Foundation
 import PackageDescription
 
-/// libimobiledevice built for macOS 13 by scripts/build-dependencies.sh, when
+/// libimobiledevice built for macOS 14 by scripts/build-dependencies.sh, when
 /// present; otherwise Homebrew's copy (Apple silicon and Intel prefixes), whose
 /// minimum macOS is that of the machine it was built for.
 let dependencyPrefixes: [String] = {
@@ -31,7 +31,7 @@ let sdkPath: String? = {
 
 let package = Package(
     name: "CitrusBattery",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v14)],
     products: [
         .library(name: "CitrusKit", targets: ["CitrusKit"]),
         .executable(name: "CitrusBattery", targets: ["CitrusBattery"]),

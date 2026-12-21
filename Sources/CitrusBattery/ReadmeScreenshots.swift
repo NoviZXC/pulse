@@ -35,9 +35,9 @@ enum ReadmeScreenshots {
             PreferenceKey.capacityUnit: "milliampHours",
             PreferenceKey.capacityStyle: "raw",
             PreferenceKey.updateInterval: "delayed",
-            PreferenceKey.powerChartPeriod: PowerPeriod.day.rawValue,
+            PreferenceKey.powerChartLive: false,
+            PreferenceKey.timeRange: TimeRange.day.rawValue,
             PreferenceKey.sleepPeriod: SleepPeriod.week.rawValue,
-            PreferenceKey.appEnergyPeriod: AppEnergyPeriod.day.rawValue,
             PreferenceKey.autosaveNewDevices: true,
             "AppleLocale": "en_GB",
             "AppleLanguages": ["en"],
@@ -81,23 +81,31 @@ enum ReadmeScreenshots {
         ]
         let history = HistoryController(monitor: monitor, iosDevices: devices, store: store)
         let navigator = Navigator()
+        let processStore = try ProcessStore(url: nil)
+        try insertSampleProcesses(into: processStore)
+        let processes = ProcessMonitorController(battery: monitor, store: processStore)
 
         func dependencies<V: View>(_ view: V, monitor: BatteryMonitor = monitor) -> some View {
             view.environmentObject(monitor)
                 .environmentObject(devices)
                 .environmentObject(history)
                 .environmentObject(navigator)
+                .environmentObject(processes)
+                .environmentObject(AppUpdater())
                 .environment(\.locale, Locale(identifier: "en_GB"))
         }
 
-        navigator.selection = .thisMac
-        try capture(dependencies(ContentView()), title: "This Mac", size: NSSize(width: 1000, height: 780),
-                    to: directory.appendingPathComponent("mac-dashboard.png"))
-        // Scrolled down to power history, the charger check and sleep drain, while charging.
+        navigator.selection = .overview
+        try capture(dependencies(ContentView()), title: "Overview", size: NSSize(width: 1000, height: 740),
+                    to: directory.appendingPathComponent("overview.png"))
+        // While charging, so the Charger section shows.
         let charging = makeMonitor(charging: true)
-        try capture(dependencies(ContentView(), monitor: charging), title: "This Mac",
-                    size: NSSize(width: 1000, height: 780), scrolledTo: 600,
-                    to: directory.appendingPathComponent("mac-power.png"))
+        navigator.selection = .battery
+        try capture(dependencies(ContentView(), monitor: charging), title: "Battery",
+                    size: NSSize(width: 1000, height: 900), to: directory.appendingPathComponent("battery.png"))
+        navigator.selection = .energy
+        try capture(dependencies(ContentView(), monitor: charging), title: "Energy",
+                    size: NSSize(width: 1000, height: 900), to: directory.appendingPathComponent("energy.png"))
         navigator.selection = .device("demo-iphone")
         try capture(dependencies(ContentView()), title: "iPhone", size: NSSize(width: 1000, height: 780),
                     to: directory.appendingPathComponent("iphone.png"))
@@ -108,6 +116,9 @@ enum ReadmeScreenshots {
         // Tall enough for the summary, advice, chart and reasons to leave the table room.
         try capture(dependencies(ContentView()), title: "Sleep", size: NSSize(width: 1100, height: 1000),
                     to: directory.appendingPathComponent("sleep.png"))
+        navigator.selection = .activity
+        try capture(dependencies(ContentView()), title: "Activity", size: NSSize(width: 1100, height: 780),
+                    to: directory.appendingPathComponent("activity.png"))
         // The night with the most brief wakes, as when picking it and choosing Show Details.
         let sessions = try store.sleepSessions(mac: "DEMO-MAC-001")
         let wakes = try store.darkWakes(mac: "DEMO-MAC-001")
@@ -123,15 +134,13 @@ enum ReadmeScreenshots {
                         title: "Wake Details", size: NSSize(width: 780, height: 640),
                         to: directory.appendingPathComponent("wake-details.png"))
         }
-        navigator.selection = .thisMac
-        try capture(dependencies(ContentView()), title: "This Mac", size: NSSize(width: 1000, height: 780),
-                    scrolledTo: 1060, to: directory.appendingPathComponent("mac-energy.png"))
-        navigator.selection = .settings
-        navigator.settingsSection = .menuBar
-        try capture(dependencies(ContentView()).environmentObject(AppUpdater())
-                        .environmentObject(Notifier(monitor: monitor, iosDevices: devices)),
-                    title: "Settings", size: NSSize(width: 1000, height: 780),
-                    to: directory.appendingPathComponent("settings.png"))
+        for section in SettingsSection.allCases {
+            navigator.settingsSection = section
+            try capture(dependencies(SettingsWindow())
+                            .environmentObject(Notifier(monitor: monitor, iosDevices: devices)),
+                        title: section.title, size: NSSize(width: section == .panel ? 780 : 580, height: section == .menuBar || section == .panel ? 700 : 580),
+                        to: directory.appendingPathComponent("settings-\(section.rawValue).png"))
+        }
         try capture(dependencies(LifetimeAnalyzer()), title: "Battery Lifetime Data", size: NSSize(width: 920, height: 690),
                     to: directory.appendingPathComponent("lifetime.png"))
         try capture(dependencies(AdvancedViewer(sampleSections: advancedSections)), title: "Advanced Viewer",
@@ -212,8 +221,23 @@ enum ReadmeScreenshots {
         print("Rendered \(url.lastPathComponent)")
     }
 
-    /// The window as it appears on screen, at its size in points.
+    /// The window as it appears on screen, at its size in points. Without
+    /// Screen Recording permission, drawn from the window's own views instead:
+    /// close enough to compare layouts, though materials come out flat.
     private static func screenImage(of window: NSWindow) throws -> NSImage {
+        if let image = try? capturedImage(of: window) { return image }
+        guard let frameView = window.contentView?.superview else { throw CocoaError(.fileWriteUnknown) }
+        frameView.layoutSubtreeIfNeeded()
+        guard let bitmap = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        frameView.cacheDisplay(in: frameView.bounds, to: bitmap)
+        let image = NSImage(size: frameView.bounds.size)
+        image.addRepresentation(bitmap)
+        return image
+    }
+
+    private static func capturedImage(of window: NSWindow) throws -> NSImage {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("citrus-\(UUID()).png")
         defer { try? FileManager.default.removeItem(at: file) }
         let screencapture = Process()
@@ -227,6 +251,40 @@ enum ReadmeScreenshots {
         }
         image.size = window.frame.size
         return image
+    }
+
+    /// A week of fictional app usage, events and fan readings for Activity and Energy.
+    private static func insertSampleProcesses(into store: ProcessStore) throws {
+        let now = Date()
+        let minute = Int64(now.timeIntervalSince1970) / 60 * 60
+        let apps: [(String, Double, Double)] = [
+            ("/Applications/Safari.app", 0.35, 1.6), ("/Applications/Xcode.app", 0.9, 4.2),
+            ("/System/Applications/Music.app", 0.08, 0.4), ("/System/Applications/Mail.app", 0.05, 0.2),
+            ("/Applications/Photos.app", 0.2, 0.9),
+        ]
+        for step in 0..<(7 * 24 * 12) {
+            let start = Date(timeIntervalSince1970: Double(minute - Int64(step) * 300))
+            let wave = 0.6 + 0.4 * sin(Double(step) / 9)
+            var usage: [String: AppUsage] = [:]
+            for (index, app) in apps.enumerated() {
+                let busy = wave * (index == 1 && step % 40 < 6 ? 2.5 : 1)
+                usage[app.0] = AppUsage(joules: app.2 * busy * 60, cpuSeconds: app.1 * busy * 60)
+            }
+            try store.record(usage, interval: 60, at: start, onBattery: step % 3 != 0)
+            let celsius = 42 + 18 * wave + (step % 40 < 6 ? 22 : 0)
+            let rpm = celsius > 62 ? 2000 + (celsius - 62) * 160 : 0
+            try store.recordThermal(at: start, fan: (rpm, 1), cpu: (celsius, 1))
+        }
+        try store.insert([
+            ProcessEvent(date: now.addingTimeInterval(-18 * 60), app: "/Applications/Xcode.app",
+                         kind: .sustainedCPU, value: 2.1),
+            ProcessEvent(date: now.addingTimeInterval(-3 * 3600), app: "/Applications/Photos.app",
+                         kind: .batteryEnergy, value: 4.3),
+            ProcessEvent(date: now.addingTimeInterval(-5 * 3600), app: "/System/Applications/Music.app",
+                         kind: .sleepBlock, value: 42, detail: "Playing audio"),
+            ProcessEvent(date: now.addingTimeInterval(-26 * 3600), app: "/Applications/Safari.app",
+                         kind: .spike, value: 3.4),
+        ])
     }
 
     /// Two weeks of nights on battery, with the brief wakes macOS made and why.
@@ -435,7 +493,7 @@ enum ReadmeScreenshots {
     private static func capture<V: View>(_ view: V, title: String, size: NSSize, scrolledTo offset: CGFloat = 0,
                                          to url: URL) throws {
         let controller = NSHostingController(rootView: view.preferredColorScheme(colorScheme))
-        if #available(macOS 14.0, *) { controller.sceneBridgingOptions = .all }
+        controller.sceneBridgingOptions = .all
         // Keep the requested size; otherwise a long table grows the window to fit every row.
         controller.sizingOptions = []
         let window = NSWindow(contentViewController: controller)

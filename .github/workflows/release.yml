@@ -44,12 +44,12 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: command -v pkg-config >/dev/null || brew install pkgconf
-      - name: Cache libraries built for macOS 13
+      - name: Cache libraries built for macOS 14
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/deps
           key: deps-${{ matrix.arch }}-${{ hashFiles('scripts/build-dependencies.sh') }}
-      - name: Build libimobiledevice for macOS 13
+      - name: Build libimobiledevice for macOS 14
         run: ./scripts/build-dependencies.sh
       - name: Check architecture and Swift toolchain
         env:

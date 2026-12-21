@@ -64,6 +64,15 @@ final class ProcessMonitorController: ObservableObject {
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil, using: flush))
     }
 
+    /// Clears saved app activity (Settings → Data), then refreshes the pages.
+    func clearActivity() {
+        guard let store else { return }
+        Task.detached(priority: .userInitiated) {
+            try? store.clearActivity()
+            await MainActor.run { self.revision &+= 6 }
+        }
+    }
+
     func requestAuthorization() {
         guard let center else { return }
         Task { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }

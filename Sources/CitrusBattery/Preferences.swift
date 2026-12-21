@@ -34,10 +34,13 @@ enum PreferenceKey {
     static let alertDeviceChargeEnabled = "alertDeviceChargeEnabled"
     static let alertDeviceChargePercent = "alertDeviceChargePercent"
     static let showDevicesInMenuBar = "showDevicesInMenuBar"
+    static let panelLayout = "panelLayout"
     static let chargeRelativeToLimit = "chargeRelativeToLimit"
     static let chargeVisibility = "chargeVisibility"
 
     static let processPeriod = "processPeriod"
+    static let timeRange = "timeRange"
+    static let powerChartLive = "powerChartLive"
     static let thermalPeriod = "thermalPeriod"
     static let processAlertsEnabled = "processAlertsEnabled"
     static let processIgnoredApps = "processIgnoredApps"
@@ -120,11 +123,14 @@ final class Navigator: ObservableObject {
     @Published var selection: SidebarItem? = switch ProcessInfo.processInfo.environment["CITRUS_DEBUG_OPEN"] {
     case "history": .history
     case "sleep": .sleep
-    case "processes": .processes
-    case "settings": .settings
-    default: .thisMac
+    case "processes", "activity": .activity
+    case "battery": .battery
+    case "energy": .energy
+    default: .overview
     }
     @Published var settingsSection = SettingsSection.general
+    /// The app to select when Activity next shows, from Overview or the panel.
+    @Published var focusedApp: String?
     /// Device shown in the Battery Lifetime Data window: `AdvancedTarget.mac` or a UDID.
     @Published var lifetimeTarget: String = AdvancedTarget.mac
 }
