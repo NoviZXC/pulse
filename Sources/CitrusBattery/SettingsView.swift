@@ -186,6 +186,8 @@ private struct MenuBarSettings: View {
     @AppStorage(PreferenceKey.chargeVisibility) private var chargeVisibility = ChargeVisibility.always
     /// The side to restore when the icon is turned back on.
     @ViewState private var lastIconSide = BatterySymbolPosition.left
+    @ViewState private var draggingToken: MenuBarToken?
+    @AppStorage(PreferenceKey.menuBarDateIcon) private var dateIcon = true
 
     var body: some View {
         Group {
@@ -216,7 +218,22 @@ private struct MenuBarSettings: View {
                                 Button(token.title) { setShown(shownTokens.filter { $0 != token }) }
                                     .buttonStyle(.borderedProminent)
                                     .controlSize(.small)
-                                    .help("Remove from the menu bar")
+                                    .help("Click to remove from the menu bar, drag to change the order")
+                                    .onDrag {
+                                        draggingToken = token
+                                        return NSItemProvider(object: token.rawValue as NSString)
+                                    }
+                                    .onDrop(of: [.text], delegate: ReorderDrop(target: token, dragging: $draggingToken) {
+                                        moveToken($0, to: $1)
+                                    })
+                                    .contextMenu {
+                                        Button("Move Left") { moveToken(token, by: -1) }
+                                            .disabled(shownTokens.first == token)
+                                        Button("Move Right") { moveToken(token, by: 1) }
+                                            .disabled(shownTokens.last == token)
+                                        Divider()
+                                        Button("Remove") { setShown(shownTokens.filter { $0 != token }) }
+                                    }
                             }
                         }
                     }
@@ -237,10 +254,14 @@ private struct MenuBarSettings: View {
                         }
                     }
                 }
+                if shownTokens.contains(where: \.isDate) {
+                    Toggle("Show a calendar icon before the date", isOn: $dateIcon)
+                }
             } header: {
                 Text("Menu bar text")
             } footer: {
-                SettingsNote("Click an item to add it to the menu bar or remove it.")
+                SettingsNote("Click an item to add it to the menu bar or remove it. Drag a shown item to change "
+                    + "the order, or Control-click it to move it left or right.")
             }
 
             Section {
@@ -340,6 +361,20 @@ private struct MenuBarSettings: View {
 
     private func setShown(_ tokens: [MenuBarToken]) {
         withAnimation(.easeInOut(duration: 0.15)) { format = MenuBarToken.format(tokens) }
+    }
+
+    /// Puts `token` where `target` is, as while dragging; the animation is the drop's.
+    private func moveToken(_ token: MenuBarToken, to target: MenuBarToken) {
+        var tokens = shownTokens
+        guard let from = tokens.firstIndex(of: token), let to = tokens.firstIndex(of: target) else { return }
+        tokens.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+        format = MenuBarToken.format(tokens)
+    }
+
+    private func moveToken(_ token: MenuBarToken, by offset: Int) {
+        let tokens = shownTokens
+        guard let index = tokens.firstIndex(of: token), tokens.indices.contains(index + offset) else { return }
+        moveToken(token, to: tokens[index + offset])
     }
 }
 
@@ -778,7 +813,7 @@ private struct PanelLayoutSettings: View {
                     dragging = block
                     return NSItemProvider(object: block.rawValue as NSString)
                 }
-                .onDrop(of: [.text], delegate: PanelBlockDrop(target: block, dragging: $dragging) { moving, target in
+                .onDrop(of: [.text], delegate: ReorderDrop(target: block, dragging: $dragging) { moving, target in
                     move(moving, to: target)
                 })
                 .contextMenu {
@@ -823,10 +858,11 @@ private struct PanelLayoutSettings: View {
 }
 
 /// Moves the dragged row as it enters another, as Finder's sidebar does.
-private struct PanelBlockDrop: DropDelegate {
-    let target: PanelBlock
-    @Binding var dragging: PanelBlock?
-    let move: (PanelBlock, PanelBlock) -> Void
+/// Reorders a list while dragging: the dragged item takes the place of the one under the pointer.
+private struct ReorderDrop<Item: Equatable>: DropDelegate {
+    let target: Item
+    @Binding var dragging: Item?
+    let move: (Item, Item) -> Void
 
     func dropEntered(info: DropInfo) {
         guard let dragging, dragging != target else { return }

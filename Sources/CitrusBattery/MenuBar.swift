@@ -48,6 +48,7 @@ struct MenuBarLabel: View {
     @AppStorage(PreferenceKey.leafUsesColour) private var leafUsesColour = false
     @AppStorage(PreferenceKey.leafColour) private var leafColour = StoredColour.defaultLeaf
     @AppStorage(PreferenceKey.chargeRelativeToLimit) private var relativeToLimit = false
+    @AppStorage(PreferenceKey.menuBarDateIcon) private var dateIcon = true
     /// Bumped when the day, region or time zone changes, so the date tokens
     /// redraw even while the battery reads the same.
     @State private var dateTick = 0
@@ -63,9 +64,10 @@ struct MenuBarLabel: View {
         // image keeps its colours, so the rest is drawn in the menu bar's own ink.
         let style = self.style
         let _ = dateTick
-        let text = MenuBarFormatter.render(
-            format, values: monitor.menuBarValues(temperatureUnit: temperatureUnit, capacityStyle: capacityStyle,
-                                                  relativeToLimit: relativeToLimit, chargeVisibility: chargeVisibility))
+        var values = monitor.menuBarValues(temperatureUnit: temperatureUnit, capacityStyle: capacityStyle,
+                                           relativeToLimit: relativeToLimit, chargeVisibility: chargeVisibility)
+        let _ = values.showsDateIcon = dateIcon
+        let text = MenuBarFormatter.render(format, values: values)
         let coloured = style.fill != .none || (style.showsLeaf && leafUsesColour)
         let ink = coloured ? MenuBarInk.current(inMenuBar: inMenuBar) : nil
         // The battery is read every few seconds but what's shown changes far less
@@ -146,11 +148,19 @@ struct MenuBarLabel: View {
         let hasIconGroup = showsIcon || style.showsLeaf
         return HStack(spacing: 4) {
             if hasIconGroup && symbolPosition != .right { iconGroup }
-            if !text.isEmpty { Text(text).monospacedDigit() }
+            if !text.isEmpty { Self.labelText(text).monospacedDigit() }
             if hasIconGroup && symbolPosition == .right { iconGroup }
         }
         .font(.system(size: 13))
         .foregroundStyle(ink.map(Color.init(nsColor:)) ?? .black)
+    }
+
+    /// The text, with a small calendar where the formatter marked the date.
+    static func labelText(_ text: String) -> Text {
+        let parts = text.components(separatedBy: MenuBarFormatter.dateIconMarker)
+        return parts.dropFirst().reduce(Text(parts[0])) { line, part in
+            line + Text(Image(systemName: "calendar")).font(.system(size: 11)) + Text("\u{2009}" + part)
+        }
     }
 
     /// Whether the battery icon has something in its middle that the leaf would

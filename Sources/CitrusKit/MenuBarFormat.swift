@@ -38,6 +38,8 @@ public enum MenuBarToken: String, CaseIterable, Identifiable, Sendable {
 
     public static let defaultFormat = MenuBarToken.charge.rawValue
 
+    public var isDate: Bool { [.day, .date, .weekday, .dayMonth].contains(self) }
+
     /// The tokens in `format`, in order of first appearance; other text is ignored.
     public static func tokens(in format: String) -> [MenuBarToken] {
         allCases
@@ -88,6 +90,9 @@ public struct MenuBarValues: Sendable, Equatable {
     public var date: Date = Date()
     public var locale: Locale = .autoupdatingCurrent
     public var timeZone: TimeZone = .autoupdatingCurrent
+    /// Marks the first date token with `MenuBarFormatter.dateIconMarker`, where
+    /// the label draws a small calendar.
+    public var showsDateIcon = false
 
     public init(chargeFraction: Double? = nil, cycleCount: Int? = nil, temperatureText: String? = nil,
                 healthFraction: Double? = nil, timeRemainingMinutes: Int? = nil, isCalculatingTimeRemaining: Bool = false, isCharging: Bool = false,
@@ -114,8 +119,10 @@ public enum MenuBarFormatter {
     public static func render(_ format: String, values v: MenuBarValues) -> String {
         var text = format
         var removed = false
+        let iconToken = v.showsDateIcon ? MenuBarToken.tokens(in: format).first(where: \.isDate) : nil
         for token in MenuBarToken.allCases where text.contains(token.rawValue) {
-            let value = value(for: token, in: v) ?? "–"
+            var value = value(for: token, in: v) ?? "–"
+            if token == iconToken, !value.isEmpty { value = dateIconMarker + value }
             if value.isEmpty {
                 removed = true
                 for spaced in [" " + token.rawValue, token.rawValue + " ", token.rawValue] {
@@ -128,6 +135,9 @@ public enum MenuBarFormatter {
         if removed { text = dropStraySeparators(text) }
         return text.trimmingCharacters(in: .whitespaces)
     }
+
+    /// Stands in the text for the calendar the label draws before the date.
+    public static let dateIconMarker = "\u{E000}"
 
     static let separators: Set<String> = ["·", "•", "|", "/", "-", "–", "—"]
 
