@@ -841,29 +841,33 @@ private struct PanelBlockDrop: DropDelegate {
     }
 }
 
+/// One block, laid out as rows in System Settings are: a coloured icon,
+/// the name with what it shows underneath, and a switch.
 private struct PanelBlockRow: View {
     let block: PanelBlock
     let isShown: Bool
     let setShown: (Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            Toggle(isOn: Binding(get: { isShown }, set: { setShown($0) })) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: block.systemImage)
-                        .frame(width: 18)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(block.title)
-                        Text(block.contents)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+        HStack(spacing: 10) {
+            Image(systemName: block.systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(block.tint.gradient, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(block.title)
+                Text(block.contents)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .toggleStyle(.checkbox)
-            .padding(.vertical, 2)
-            Spacer()
+            .opacity(isShown ? 1 : 0.5)
+            Spacer(minLength: 8)
+            Toggle(block.title, isOn: Binding(get: { isShown }, set: { setShown($0) }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
             Image(systemName: "line.3.horizontal")
                 .foregroundStyle(.tertiary)
                 .help("Drag to reorder")
@@ -890,8 +894,8 @@ extension PanelBlock {
         switch self {
         case .charge: "Charge percentage and bar"
         case .health: "Maximum capacity and bar"
-        case .battery: "Cycles, temperature, charge limit, Low Power Mode"
-        case .system: "Power the Mac draws; battery charging or discharging"
+        case .battery: "Cycles, temperature, charge limit"
+        case .system: "Power draw, charging or discharging"
         case .fan: "Fan speed, CPU temperature, speed range"
         case .attention: "Up to 4: heavy apps, drain, sleep blockers"
         case .significantEnergy: "Apps macOS flags for energy use"
@@ -899,15 +903,28 @@ extension PanelBlock {
         }
     }
 
+    var tint: Color {
+        switch self {
+        case .charge: .green
+        case .health: .pink
+        case .battery: .gray
+        case .system: .orange
+        case .fan: .teal
+        case .attention: .yellow
+        case .significantEnergy: .red
+        case .devices: .blue
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .charge: "battery.75percent"
-        case .health: "heart"
-        case .battery: "list.bullet"
-        case .system: "bolt"
+        case .health: "heart.fill"
+        case .battery: "arrow.triangle.2.circlepath"
+        case .system: "bolt.fill"
         case .fan: "fan"
-        case .attention: "exclamationmark.triangle"
-        case .significantEnergy: "flame"
+        case .attention: "exclamationmark.triangle.fill"
+        case .significantEnergy: "flame.fill"
         case .devices: "iphone"
         }
     }
