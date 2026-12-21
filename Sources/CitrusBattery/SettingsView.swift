@@ -762,58 +762,112 @@ private struct PanelSettings: View {
 /// The panel's blocks: a checkbox to show each and drag to reorder them.
 private struct PanelLayoutSettings: View {
     @AppStorage(PreferenceKey.panelLayout) private var storedLayout = PanelLayout.standard.stored
+    /// The block being dragged, moved live as it passes over the others.
+    @ViewState private var dragging: PanelBlock?
 
     var body: some View {
         Section {
-            List {
-                ForEach(layout.order) { block in
-                    HStack(spacing: 8) {
-                        Toggle(isOn: shown(block)) {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Image(systemName: block.systemImage)
-                                    .frame(width: 18)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(block.title)
-                                    Text(block.contents)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }
-                        .toggleStyle(.checkbox)
-                        .padding(.vertical, 2)
-                        Spacer()
-                        Image(systemName: "line.3.horizontal")
-                            .foregroundStyle(.tertiary)
-                            .help("Drag to reorder")
-                    }
+            // Plain form rows rather than a List: a List kept showing old ticks
+            // after the layout changed.
+            ForEach(layout.order) { block in
+                PanelBlockRow(block: block, isShown: !layout.hidden.contains(block)) { show in
+                    update { if show { $0.hidden.remove(block) } else { $0.hidden.insert(block) } }
                 }
-                .onMove { from, to in
-                    var layout = layout
-                    layout.order.move(fromOffsets: from, toOffset: to)
-                    storedLayout = layout.stored
+                .contentShape(Rectangle())
+                .onDrag {
+                    dragging = block
+                    return NSItemProvider(object: block.rawValue as NSString)
+                }
+                .onDrop(of: [.text], delegate: PanelBlockDrop(target: block, dragging: $dragging) { moving, target in
+                    move(moving, to: target)
+                })
+                .contextMenu {
+                    Button("Move Up") { move(block, by: -1) }
+                        .disabled(layout.order.first == block)
+                    Button("Move Down") { move(block, by: 1) }
+                        .disabled(layout.order.last == block)
                 }
             }
-            .frame(height: CGFloat(PanelBlock.allCases.count) * 44 + 8)
-            .scrollDisabled(true)
             Button("Restore Default") { storedLayout = PanelLayout.standard.stored }
                 .disabled(layout == .standard)
         } header: {
             Text("Menu bar panel")
         } footer: {
-            SettingsNote("Drag to change the order. A block with nothing to show stays hidden, such as Devices with no iPhone or iPad connected.")
+            SettingsNote("Drag a row to change the order, or Control-click it to move it up or down. A block with nothing to show stays hidden, such as Devices with no iPhone or iPad connected.")
         }
     }
 
     private var layout: PanelLayout { PanelLayout(stored: storedLayout) }
 
-    private func shown(_ block: PanelBlock) -> Binding<Bool> {
-        Binding(get: { !layout.hidden.contains(block) }, set: { show in
-            var layout = layout
-            if show { layout.hidden.remove(block) } else { layout.hidden.insert(block) }
-            storedLayout = layout.stored
-        })
+    private func update(_ change: (inout PanelLayout) -> Void) {
+        var layout = layout
+        change(&layout)
+        storedLayout = layout.stored
+    }
+
+    /// Puts `block` where `target` is, pushing the rest along.
+    private func move(_ block: PanelBlock, to target: PanelBlock) {
+        guard block != target else { return }
+        update { layout in
+            guard let from = layout.order.firstIndex(of: block),
+                  let to = layout.order.firstIndex(of: target) else { return }
+            layout.order.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+        }
+    }
+
+    private func move(_ block: PanelBlock, by step: Int) {
+        let order = layout.order
+        guard let index = order.firstIndex(of: block), order.indices.contains(index + step) else { return }
+        move(block, to: order[index + step])
+    }
+}
+
+/// Moves the dragged row as it enters another, as Finder's sidebar does.
+private struct PanelBlockDrop: DropDelegate {
+    let target: PanelBlock
+    @Binding var dragging: PanelBlock?
+    let move: (PanelBlock, PanelBlock) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging, dragging != target else { return }
+        withAnimation(.snappy(duration: 0.2)) { move(dragging, target) }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
+    }
+}
+
+private struct PanelBlockRow: View {
+    let block: PanelBlock
+    let isShown: Bool
+    let setShown: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Toggle(isOn: Binding(get: { isShown }, set: { setShown($0) })) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: block.systemImage)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(block.title)
+                        Text(block.contents)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .toggleStyle(.checkbox)
+            .padding(.vertical, 2)
+            Spacer()
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.tertiary)
+                .help("Drag to reorder")
+        }
     }
 }
 
