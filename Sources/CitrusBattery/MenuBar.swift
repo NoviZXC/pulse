@@ -48,6 +48,10 @@ struct MenuBarLabel: View {
     @AppStorage(PreferenceKey.leafUsesColour) private var leafUsesColour = false
     @AppStorage(PreferenceKey.leafColour) private var leafColour = StoredColour.defaultLeaf
     @AppStorage(PreferenceKey.chargeRelativeToLimit) private var relativeToLimit = false
+    @AppStorage(PreferenceKey.menuBarDateIcon) private var dateIcon = true
+    /// Bumped when the day, region or time zone changes, so the date tokens
+    /// redraw even while the battery reads the same.
+    @State private var dateTick = 0
 
     /// In the menu bar the label follows the menu bar's appearance; elsewhere
     /// (the Settings preview) the app's.
@@ -59,9 +63,11 @@ struct MenuBarLabel: View {
         // bars; when anything is coloured (the battery fill, a coloured leaf) the
         // image keeps its colours, so the rest is drawn in the menu bar's own ink.
         let style = self.style
-        let text = MenuBarFormatter.render(
-            format, values: monitor.menuBarValues(temperatureUnit: temperatureUnit, capacityStyle: capacityStyle,
-                                                  relativeToLimit: relativeToLimit, chargeVisibility: chargeVisibility))
+        let _ = dateTick
+        var values = monitor.menuBarValues(temperatureUnit: temperatureUnit, capacityStyle: capacityStyle,
+                                           relativeToLimit: relativeToLimit, chargeVisibility: chargeVisibility)
+        let _ = values.showsDateIcon = dateIcon
+        let text = MenuBarFormatter.render(format, values: values)
         let coloured = style.fill != .none || (style.showsLeaf && leafUsesColour)
         let ink = coloured ? MenuBarInk.current(inMenuBar: inMenuBar) : nil
         // The battery is read every few seconds but what's shown changes far less
@@ -78,7 +84,15 @@ struct MenuBarLabel: View {
         Image(nsImage: MenuBarImageCache.image(for: key) {
             Self.render(content(style, text: text, ink: ink), template: !coloured)
         })
+        .onReceive(Self.dateChanges) { _ in dateTick &+= 1 }
     }
+
+    /// The day turning over (also posted on waking past midnight), and the
+    /// region or time zone changing.
+    private static let dateChanges = NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+        .merge(with: NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification),
+               NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
+        .receive(on: RunLoop.main)
 
     /// The percentage inside the icon, when chosen and allowed by the
     /// plugged-in/on-battery setting, like the text's.
@@ -134,11 +148,50 @@ struct MenuBarLabel: View {
         let hasIconGroup = showsIcon || style.showsLeaf
         return HStack(spacing: 4) {
             if hasIconGroup && symbolPosition != .right { iconGroup }
-            if !text.isEmpty { Text(text).monospacedDigit() }
+            if !text.isEmpty { Self.labelText(text) }
             if hasIconGroup && symbolPosition == .right { iconGroup }
         }
         .font(.system(size: 13))
         .foregroundStyle(ink.map(Color.init(nsColor:)) ?? .black)
+    }
+
+    /// The text, with a small calendar where the formatter marked the date and
+    /// the day drawn inside a calendar where it marked the day.
+    static func labelText(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(labelRuns(text).enumerated()), id: \.offset) { _, run in
+                switch run {
+                case let .text(words): inlineText(words).monospacedDigit()
+                case let .day(day): CalendarDayIcon(day: day)
+                }
+            }
+        }
+    }
+
+    enum LabelRun { case text(String), day(String) }
+
+    /// Splits the text where a day goes inside a calendar; the rest stays one Text,
+    /// so its spacing is the font's own.
+    static func labelRuns(_ text: String) -> [LabelRun] {
+        var runs: [LabelRun] = []
+        var words: [String] = []
+        for word in text.split(separator: " ").map(String.init) {
+            if word.hasPrefix(MenuBarFormatter.dayCalendarMarker) {
+                if !words.isEmpty { runs.append(.text(words.joined(separator: " "))); words = [] }
+                runs.append(.day(String(word.dropFirst(MenuBarFormatter.dayCalendarMarker.count))))
+            } else {
+                words.append(word)
+            }
+        }
+        if !words.isEmpty { runs.append(.text(words.joined(separator: " "))) }
+        return runs
+    }
+
+    private static func inlineText(_ text: String) -> Text {
+        let parts = text.components(separatedBy: MenuBarFormatter.dateIconMarker)
+        return parts.dropFirst().reduce(Text(parts[0])) { line, part in
+            line + Text(Image(systemName: "calendar")).font(.system(size: 11)) + Text("\u{2009}" + part)
+        }
     }
 
     /// Whether the battery icon has something in its middle that the leaf would
@@ -898,5 +951,39 @@ private struct PanelButton: View {
 
     var body: some View {
         MenuItem(action: action) { Text(title) }
+    }
+}
+
+/// The day inside a small calendar page, drawn with the battery icon's stroke
+/// and in the label's ink, so a lone "21" reads as the date.
+struct CalendarDayIcon: View {
+    let day: String
+
+    /// Apple's own "21.calendar" symbol when the day is a plain 1–31 number;
+    /// otherwise (other numbering systems) a drawn calendar with the text inside.
+    private var symbolName: String? {
+        guard let n = Int(day), (1...31).contains(n) else { return nil }
+        let name = "\(n).calendar"
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? nil : name
+    }
+
+    var body: some View {
+        if let symbolName {
+            Image(systemName: symbolName)
+                .font(.system(size: 14, weight: .regular))
+        } else {
+            ZStack(alignment: .top) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .strokeBorder(lineWidth: 1.2)
+                UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3, style: .continuous)
+                    .frame(height: 2.5)
+                Text(day)
+                    .font(.system(size: 8, weight: .medium))
+                    .monospacedDigit()
+                    .padding(.top, 2.5)
+                    .frame(maxHeight: .infinity)
+            }
+            .frame(width: 16, height: 14)
+        }
     }
 }

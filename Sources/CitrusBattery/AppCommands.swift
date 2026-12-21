@@ -13,7 +13,7 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About Pulse") { AboutCitrusBattery.show() }
+            Button("About Pulse") { AboutCitrusBattery.show(checksForUpdates: updater.isPackaged) }
             CheckForUpdatesButton(updater: updater)
         }
         CommandGroup(before: .toolbar) {
@@ -90,8 +90,9 @@ struct AppCommands: Commands {
 /// Keep the native macOS About panel, with clickable author and source links.
 @MainActor
 enum AboutCitrusBattery {
-    static func show() {
-        let text = "By NoviZXC · github.com/NoviZXC/pulse\n\nBased on Citrus Battery by Citrus Apps"
+    static func show(checksForUpdates: Bool) {
+        let text = "By NoviZXC · github.com/NoviZXC/pulse\n\nBased on Citrus Battery by Citrus Apps\n\n"
+            + Privacy.summary(checksForUpdates: checksForUpdates)
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         let credits = NSMutableAttributedString(string: text, attributes: [
@@ -111,6 +112,26 @@ enum AboutCitrusBattery {
         // The build number matches the version (the updater compares it), so an
         // empty value hides the repeated "(1.2)" after "Version 1.2".
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .version: ""])
+    }
+}
+
+/// What Pulse says about its network use, in About and in Settings. Keep it
+/// true: Pulse opens no connection of its own except the updater's, which
+/// stays off unless the app was packaged with an update feed.
+enum Privacy {
+    static func summary(checksForUpdates: Bool) -> String {
+        checksForUpdates
+            ? "Pulse connects to the internet only to check GitHub for updates. Your data stays on this Mac."
+            : "Pulse doesn't connect to the internet. Your data stays on this Mac."
+    }
+
+    static func details(checksForUpdates: Bool) -> String {
+        (checksForUpdates
+            ? "The only connection Pulse makes is to github.com/NoviZXC/pulse, to check for updates. "
+            : "Pulse makes no internet connections, not even to check for updates. ")
+            + "Your battery, power and app history are read and stored on this Mac, and iPhones and iPads "
+            + "are read over USB or your own Wi-Fi network. Nothing is sent anywhere. "
+            + "Links you click, such as GitHub or a battery search, open in your browser."
     }
 }
 

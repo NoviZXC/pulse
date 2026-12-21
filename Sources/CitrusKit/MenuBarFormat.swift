@@ -11,6 +11,10 @@ public enum MenuBarToken: String, CaseIterable, Identifiable, Sendable {
     case systemPower = "%SYSWATT%"
     case batteryPower = "%BATWATT%"
     case charger = "%CHARGER%"
+    case day = "%DAY%"
+    case date = "%DATE%"
+    case weekday = "%WEEKDAY%"
+    case dayMonth = "%DAYMONTH%"
 
     public var id: String { rawValue }
 
@@ -25,10 +29,16 @@ public enum MenuBarToken: String, CaseIterable, Identifiable, Sendable {
         case .systemPower: "System Usage"
         case .batteryPower: "Battery In/Out"
         case .charger: "Charger"
+        case .day: "Day"
+        case .date: "Date"
+        case .weekday: "Weekday"
+        case .dayMonth: "Day and Month"
         }
     }
 
     public static let defaultFormat = MenuBarToken.charge.rawValue
+
+    public var isDate: Bool { [.day, .date, .weekday, .dayMonth].contains(self) }
 
     /// The tokens in `format`, in order of first appearance; other text is ignored.
     public static func tokens(in format: String) -> [MenuBarToken] {
@@ -75,6 +85,15 @@ public struct MenuBarValues: Sendable, Equatable {
     public var systemWatts: Double?
     public var batteryWatts: Double?
     public var chargerWatts: Int?
+    /// The date for the date tokens, written for `locale` and `timeZone` as
+    /// macOS's own menu bar clock writes it.
+    public var date: Date = Date()
+    public var locale: Locale = .autoupdatingCurrent
+    public var timeZone: TimeZone = .autoupdatingCurrent
+    /// Asks for a calendar: with Day shown, the day is marked with
+    /// `MenuBarFormatter.dayCalendarMarker` and drawn inside a calendar;
+    /// otherwise the first date token gets `dateIconMarker`, a small calendar before it.
+    public var showsDateIcon = false
 
     public init(chargeFraction: Double? = nil, cycleCount: Int? = nil, temperatureText: String? = nil,
                 healthFraction: Double? = nil, timeRemainingMinutes: Int? = nil, isCalculatingTimeRemaining: Bool = false, isCharging: Bool = false,
@@ -101,8 +120,13 @@ public enum MenuBarFormatter {
     public static func render(_ format: String, values v: MenuBarValues) -> String {
         var text = format
         var removed = false
+        let shown = MenuBarToken.tokens(in: format)
+        let dayCalendar = v.showsDateIcon && shown.contains(.day)
+        let iconToken = v.showsDateIcon && !dayCalendar ? shown.first(where: \.isDate) : nil
         for token in MenuBarToken.allCases where text.contains(token.rawValue) {
-            let value = value(for: token, in: v) ?? "–"
+            var value = value(for: token, in: v) ?? "–"
+            if token == iconToken, !value.isEmpty { value = dateIconMarker + value }
+            if dayCalendar, token == .day, !value.isEmpty { value = dayCalendarMarker + value }
             if value.isEmpty {
                 removed = true
                 for spaced in [" " + token.rawValue, token.rawValue + " ", token.rawValue] {
@@ -115,6 +139,11 @@ public enum MenuBarFormatter {
         if removed { text = dropStraySeparators(text) }
         return text.trimmingCharacters(in: .whitespaces)
     }
+
+    /// Stands in the text for the calendar the label draws before the date.
+    public static let dateIconMarker = "\u{E000}"
+    /// Starts the day ("\u{E001}21") that the label draws inside a calendar.
+    public static let dayCalendarMarker = "\u{E001}"
 
     static let separators: Set<String> = ["·", "•", "|", "/", "-", "–", "—"]
 
@@ -157,6 +186,23 @@ public enum MenuBarFormatter {
             return v.batteryWatts.map { String(format: "%@%.1f W", $0 >= 0 ? "+" : "−", abs($0)) }
         case .charger:
             return v.chargerWatts.flatMap { $0 > 0 ? "\($0) W" : nil }
+        case .day, .date, .weekday, .dayMonth:
+            return dateText(for: token, in: v)
         }
+    }
+
+    /// The date pieces, each in the region's own order and words: "21",
+    /// "21/12", "lun", "21 dic" in Spanish (Spain); "21", "12/21", "Mon", "Dec 21" in US English.
+    static func dateText(for token: MenuBarToken, in v: MenuBarValues) -> String? {
+        var style = Date.FormatStyle(date: .omitted, time: .omitted, locale: v.locale,
+                                     calendar: v.locale.calendar, timeZone: v.timeZone)
+        switch token {
+        case .day: style = style.day()
+        case .date: style = style.day().month(.defaultDigits)
+        case .weekday: style = style.weekday(.abbreviated)
+        case .dayMonth: style = style.day().month(.abbreviated)
+        default: return nil
+        }
+        return v.date.formatted(style)
     }
 }
