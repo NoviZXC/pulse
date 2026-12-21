@@ -91,7 +91,7 @@ struct AppCommands: Commands {
 @MainActor
 enum AboutCitrusBattery {
     static func show() {
-        let text = "Created by Citrus Apps\n\ngithub.com/citrus-apps/citrus-battery"
+        let text = "By NoviZXC · github.com/NoviZXC/pulse\n\nBased on Citrus Battery by Citrus Apps"
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         let credits = NSMutableAttributedString(string: text, attributes: [
@@ -100,8 +100,9 @@ enum AboutCitrusBattery {
             .paragraphStyle: paragraph,
         ])
         let links = [
+            ("github.com/NoviZXC/pulse", "https://github.com/NoviZXC/pulse"),
+            ("Citrus Battery", "https://github.com/citrus-apps/citrus-battery"),
             ("Citrus Apps", "https://github.com/citrus-apps"),
-            ("github.com/citrus-apps/citrus-battery", "https://github.com/citrus-apps/citrus-battery"),
         ]
         for (label, address) in links {
             credits.addAttribute(.link, value: URL(string: address)!, range: (text as NSString).range(of: label))

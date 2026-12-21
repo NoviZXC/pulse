@@ -1,360 +1,215 @@
-<img src="assets/icon.svg" width="128" height="128" alt="Citrus Battery icon">
+<img src="assets/icon.svg" width="128" height="128" alt="Pulse icon">
 
-# Citrus Battery
+# Pulse
 
-Citrus Battery shows how your Mac's battery is really doing, and your iPhone's and
-iPad's too. You get live charge, health, charge cycles, temperature and power draw.
-It keeps a history of how capacity changes over time, forecasts when health will
-reach 80%, checks your charger, and records everything the battery's gauge has
-logged over its life. It's free, open source, and every feature
-is included.
+Pulse is a native macOS app that shows how your Mac is doing: battery charge and
+health, power draw, CPU temperature and fan speed, and which apps are using the
+CPU and energy over time. It warns you when an app keeps a heavy load, drains the
+battery or keeps the Mac awake, and lives in the menu bar with a panel you can
+arrange to your liking. It also reads the battery of iPhones and iPads.
 
-> **Version 1.3.3.** Data availability varies by hardware and OS version.
+Pulse began as a fork of [Citrus Battery](https://github.com/citrus-apps/citrus-battery)
+by Citrus Apps and is now developed as its own project. It keeps Citrus Battery's
+battery tools and adds per-app history, alerts, thermals and a redesigned interface.
+Free software under the GPL v3.
 
 <p align="center">
-  <a href="assets/screenshots/mac-dashboard.png">
-    <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/mac-dashboard.png"><img src="assets/screenshots/mac-dashboard.png" alt="Citrus Battery's Mac dashboard with sample battery health, charge, temperature and power readings" width="1100"></picture>
+  <a href="assets/screenshots/overview.png">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/overview.png"><img src="assets/screenshots/overview.png" alt="Pulse's Overview page: charge and health rings, power and CPU temperature over the last hour, a Needs Attention list and the busiest apps" width="1000"></picture>
   </a>
   <br>
-  <em>Your Mac's battery, at a glance.</em>
+  <em>Overview: what your Mac is doing, and what needs a look.</em>
   <br>
   <sub>All screenshots use fictional devices and sample data.</sub>
 </p>
 
-## Download and install
+## What Pulse adds
 
-Open the [latest GitHub release](https://github.com/citrus-apps/citrus-battery/releases/latest)
-and use the **Download the application** links for **Apple Silicon (M1 or later)**
-or **Intel**. You only need one app ZIP; `-sources.zip` files and GitHub's
-**Source code** archives are for developers, and `.sha256` files are optional checksums.
-The filename states the minimum macOS version for that build. Extract the app ZIP and
-drag **Citrus Battery.app** into **Applications**. Homebrew is not needed to run it.
+- **App activity over time.** Pulse records each app's CPU and energy use every
+  minute: 7 days in detail and 90 days of hourly totals. The Activity page is a
+  sortable, searchable table for the last hour up to 90 days, with an
+  *On Battery Only* filter and an inspector with each app's CPU chart and events.
+- **Alerts for sustained load.** A notification when an app keeps using several
+  cores for a while, draws too much power on battery, or keeps the Mac awake.
+  Thresholds are adjustable, and apps can be excluded.
+- **Thermals.** CPU temperature (the hottest sensor) and fan speed in the menu bar
+  panel, with the fan's range, and as charts on the Energy page, on the same time
+  axis as power and battery level.
+- **Overview and Needs Attention.** One page with charge, health, power and
+  temperature at a glance, plus what needs a look: battery failures, charger or
+  charge limit advice, high drain during sleep, heavy apps and sleep blockers.
+- **A customizable menu bar panel.** Show, hide and reorder its blocks (Charge,
+  Health, Battery, System, Fan, Needs Attention, Using Significant Energy,
+  Devices), with a live preview in Settings.
+- **Charge limit aware.** A small dot after the percentage when a charge limit is
+  holding the charge, the option to show charge relative to the limit, and the
+  choice to show the percentage always, only on the charger or only on battery.
+- **A native interface.** Laid out like macOS's own apps: a sidebar, one time range
+  shared by every page, a separate Settings window (⌘,), grouped forms and
+  keyboard shortcuts (⌘1–⌘6).
 
-Releases use **ad hoc signing** and are **not notarized by Apple**. If macOS blocks
-the first launch, and you trust the release, try opening the app and then use
-**System Settings → Privacy & Security → Open Anyway**. See the full
-[installation instructions](docs/INSTALL.md) and
-[Apple's first-launch guidance](https://support.apple.com/en-gb/102445).
-From version 1.1, Citrus Battery can check GitHub for updates. On its second
-launch it asks whether to check automatically, and whether to also download and
-install updates without asking. Use **Check for Updates…** at any time, or change
-these choices in **Settings → Updates**.
-Users of version 1.0.1 or earlier need to install 1.1 manually once.
+## Screenshots
 
-## A closer look
-
-Click any screenshot to see it at full resolution.
+Click any screenshot to see it at full resolution. They follow your GitHub theme.
 
 <table>
   <tr>
     <td colspan="2" align="center" valign="top">
-      <a href="assets/screenshots/mac-power.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/mac-power.png"><img src="assets/screenshots/mac-power.png" alt="Sample power readings with battery level and power use for the last 24 hours as bar charts, the Mac's sleep on a strip underneath, and a charger check for a 30 W USB-C adapter" width="100%"></picture></a>
-      <p><strong>Power history and charger check</strong><br><sub>See battery level and power use over time, when the Mac slept, and whether the charger is holding charging back.</sub></p>
+      <a href="assets/screenshots/energy.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/energy.png"><img src="assets/screenshots/energy.png" alt="Energy page for the last 24 hours: battery level, power use, CPU temperature and fan speed charts on one time axis, with when the Mac slept" width="100%"></picture></a>
+      <p><strong>Energy</strong><br><sub>Battery level, power use, CPU temperature and fan speed on one timeline, with when the Mac slept. Hover any chart to read every value at that moment.</sub></p>
     </td>
   </tr>
   <tr>
     <td colspan="2" align="center" valign="top">
-      <a href="assets/screenshots/sleep.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/sleep.png"><img src="assets/screenshots/sleep.png" alt="Sample Sleep page for the last 7 days: average drain, loss per sleep and brief wakes, a chart of each night's drain per hour with one high night, the reasons the Mac woke, and a table of sleeps" width="100%"></picture></a>
-      <p><strong>Sleep</strong><br><sub>How much charge each sleep cost, for any period, and why macOS kept waking the Mac.</sub></p>
+      <a href="assets/screenshots/activity.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/activity.png"><img src="assets/screenshots/activity.png" alt="Activity page: a table of apps with CPU, energy and alerts for the last 24 hours, and an inspector listing recent events" width="100%"></picture></a>
+      <p><strong>Activity</strong><br><sub>Which apps used the CPU and energy, for any range up to 90 days, and when they triggered an alert.</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="assets/screenshots/wake-details.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/wake-details.png"><img src="assets/screenshots/wake-details.png" alt="Sample Wake Details for one night: 112 brief wakes, time awake, what kept the Mac awake and the apps iCloud worked for, above a table of each wake" width="100%"></picture></a>
-      <p><strong>Wake details</strong><br><sub>Every brief wake in a sleep: how long, why, and for which app.</sub></p>
+      <a href="assets/screenshots/menu-bar.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/menu-bar.png"><img src="assets/screenshots/menu-bar.png" alt="The menu bar panel with charge and health bars, battery and system details, Needs Attention, apps using significant energy and connected devices" width="100%"></picture></a>
+      <p><strong>Menu bar</strong><br><sub>macOS's own battery icon and a panel styled like a macOS menu.</sub></p>
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="assets/screenshots/mac-energy.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/mac-energy.png"><img src="assets/screenshots/mac-energy.png" alt="Sample Energy by App card ranking Safari, Photos, Music, Mail, Messages and Notes by energy used in the last 24 hours" width="100%"></picture></a>
-      <p><strong>Energy by app</strong><br><sub>Which apps used the most energy over the last hour, day, week or month.</sub></p>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center" valign="top">
-      <a href="assets/screenshots/menu-bar.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/menu-bar.png"><img src="assets/screenshots/menu-bar.png" alt="The menu bar with macOS's own battery icon and the charge, and below it Citrus Battery's menu with charge and health bars, battery details, an app using significant energy, two apps preventing sleep, an iPhone and iPad, and commands" width="70%"></picture></a>
-      <p><strong>Menu bar</strong><br><sub>macOS's own battery icon, and a menu styled like Control Center's, with apps using significant energy or keeping the Mac awake.</sub></p>
+      <a href="assets/screenshots/settings-panel.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/settings-panel.png"><img src="assets/screenshots/settings-panel.png" alt="Settings, Panel tab: a switch and drag handle for each panel block beside a live preview of the panel" width="100%"></picture></a>
+      <p><strong>Panel settings</strong><br><sub>Pick and order the panel's blocks, with a live preview.</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="assets/screenshots/iphone.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/iphone.png"><img src="assets/screenshots/iphone.png" alt="Sample iPhone battery health and charging details, with an iPad also listed in the sidebar" width="100%"></picture></a>
+      <a href="assets/screenshots/battery.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/battery.png"><img src="assets/screenshots/battery.png" alt="Battery page: charge, status, health, cycles, health trend, temperature and charger details in a grouped form" width="100%"></picture></a>
+      <p><strong>Battery</strong><br><sub>Charge, health and its trend, and a charger check.</sub></p>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="assets/screenshots/sleep.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/sleep.png"><img src="assets/screenshots/sleep.png" alt="Sleep page: average drain, loss per sleep and brief wakes, a chart of each night's drain and the reasons the Mac woke" width="100%"></picture></a>
+      <p><strong>Sleep</strong><br><sub>How much charge each sleep cost, and why the Mac woke.</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="assets/screenshots/history.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/history.png"><img src="assets/screenshots/history.png" alt="Battery history with health readings over months and a sortable table" width="100%"></picture></a>
+      <p><strong>History</strong><br><sub>Battery health over time, with automatic records and backups.</sub></p>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="assets/screenshots/iphone.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/iphone.png"><img src="assets/screenshots/iphone.png" alt="iPhone battery health and charging details" width="100%"></picture></a>
       <p><strong>iPhone &amp; iPad</strong><br><sub>Charge, health and battery details over USB or Wi-Fi.</sub></p>
     </td>
-    <td width="50%" align="center" valign="top">
-      <a href="assets/screenshots/history.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/history.png"><img src="assets/screenshots/history.png" alt="Sample battery history with six months of health readings and a sortable records table" width="100%"></picture></a>
-      <p><strong>History over time</strong><br><sub>Follow battery health with automatic records and backups.</sub></p>
-    </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="assets/screenshots/lifetime.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/lifetime.png"><img src="assets/screenshots/lifetime.png" alt="Sample battery lifetime report showing operating time, temperature extremes and calibration statistics" width="100%"></picture></a>
-      <p><strong>Battery lifetime</strong><br><sub>Explore operating hours, temperature extremes and calibration.</sub></p>
+      <a href="assets/screenshots/lifetime.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/lifetime.png"><img src="assets/screenshots/lifetime.png" alt="Battery lifetime report with operating time, temperature extremes and calibration" width="100%"></picture></a>
+      <p><strong>Battery lifetime</strong><br><sub>Operating hours, temperature extremes and calibration.</sub></p>
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="assets/screenshots/advanced.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/advanced.png"><img src="assets/screenshots/advanced.png" alt="Advanced Viewer with sample Mac hardware, expanded SSD health, display and USB information" width="100%"></picture></a>
-      <p><strong>Advanced hardware details</strong><br><sub>Inspect battery data, SSD health, displays and USB devices.</sub></p>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center" valign="top">
-      <a href="assets/screenshots/settings.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/settings.png"><img src="assets/screenshots/settings.png" alt="Settings in the main window, laid out like System Settings, showing the menu bar items you can pick and the battery icon options" width="80%"></picture></a>
-      <p><strong>Settings</strong><br><sub>Laid out like System Settings; pick what the menu bar shows.</sub></p>
+      <a href="assets/screenshots/advanced.png"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dark/advanced.png"><img src="assets/screenshots/advanced.png" alt="Advanced Viewer with Mac hardware, SSD health, display and USB information" width="100%"></picture></a>
+      <p><strong>Advanced Viewer</strong><br><sub>Battery data, SSD health, displays and USB devices.</sub></p>
     </td>
   </tr>
 </table>
-
-The screenshots above follow your GitHub theme. To see them in the other appearance:
-
-<details>
-<summary><strong>Dark mode</strong></summary>
-
-<table>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/mac-dashboard.png"><img src="assets/screenshots/dark/mac-dashboard.png" alt="This Mac, dark mode" width="100%"></a><br><sub>This Mac</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/mac-power.png"><img src="assets/screenshots/dark/mac-power.png" alt="Power history and charger check, dark mode" width="100%"></a><br><sub>Power history and charger check</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/sleep.png"><img src="assets/screenshots/dark/sleep.png" alt="Sleep, dark mode" width="100%"></a><br><sub>Sleep</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/wake-details.png"><img src="assets/screenshots/dark/wake-details.png" alt="Wake details, dark mode" width="100%"></a><br><sub>Wake details</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/mac-energy.png"><img src="assets/screenshots/dark/mac-energy.png" alt="Energy by app, dark mode" width="100%"></a><br><sub>Energy by app</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/menu-bar.png"><img src="assets/screenshots/dark/menu-bar.png" alt="Menu bar, dark mode" width="100%"></a><br><sub>Menu bar</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/iphone.png"><img src="assets/screenshots/dark/iphone.png" alt="iPhone &amp; iPad, dark mode" width="100%"></a><br><sub>iPhone &amp; iPad</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/history.png"><img src="assets/screenshots/dark/history.png" alt="History over time, dark mode" width="100%"></a><br><sub>History over time</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/lifetime.png"><img src="assets/screenshots/dark/lifetime.png" alt="Battery lifetime, dark mode" width="100%"></a><br><sub>Battery lifetime</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/advanced.png"><img src="assets/screenshots/dark/advanced.png" alt="Advanced hardware details, dark mode" width="100%"></a><br><sub>Advanced hardware details</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/dark/settings.png"><img src="assets/screenshots/dark/settings.png" alt="Settings, dark mode" width="100%"></a><br><sub>Settings</sub></td>
-  </tr>
-</table>
-
-</details>
-
-<details>
-<summary><strong>Light mode</strong></summary>
-
-<table>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/mac-dashboard.png"><img src="assets/screenshots/mac-dashboard.png" alt="This Mac, light mode" width="100%"></a><br><sub>This Mac</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/mac-power.png"><img src="assets/screenshots/mac-power.png" alt="Power history and charger check, light mode" width="100%"></a><br><sub>Power history and charger check</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/sleep.png"><img src="assets/screenshots/sleep.png" alt="Sleep, light mode" width="100%"></a><br><sub>Sleep</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/wake-details.png"><img src="assets/screenshots/wake-details.png" alt="Wake details, light mode" width="100%"></a><br><sub>Wake details</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/mac-energy.png"><img src="assets/screenshots/mac-energy.png" alt="Energy by app, light mode" width="100%"></a><br><sub>Energy by app</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/menu-bar.png"><img src="assets/screenshots/menu-bar.png" alt="Menu bar, light mode" width="100%"></a><br><sub>Menu bar</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/iphone.png"><img src="assets/screenshots/iphone.png" alt="iPhone &amp; iPad, light mode" width="100%"></a><br><sub>iPhone &amp; iPad</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/history.png"><img src="assets/screenshots/history.png" alt="History over time, light mode" width="100%"></a><br><sub>History over time</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/lifetime.png"><img src="assets/screenshots/lifetime.png" alt="Battery lifetime, light mode" width="100%"></a><br><sub>Battery lifetime</sub></td>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/advanced.png"><img src="assets/screenshots/advanced.png" alt="Advanced hardware details, light mode" width="100%"></a><br><sub>Advanced hardware details</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top"><a href="assets/screenshots/settings.png"><img src="assets/screenshots/settings.png" alt="Settings, light mode" width="100%"></a><br><sub>Settings</sub></td>
-  </tr>
-</table>
-
-</details>
 
 ## Features
 
-**Your Mac's battery**
-- Charge, health (full-charge capacity ÷ design capacity), charge cycles, temperature,
-  voltage, current, time remaining and charger details.
-- Battery manufacturer and manufacture date. The date comes from what the battery
-  records or from its serial number, or is estimated from its operating hours.
-- Power use from the SMC: system usage, its 1-minute peak, adapter input, battery
-  charge or discharge rate and CPU temperature.
-- Power history: live power over the last 2 minutes, and battery level and power use
-  as bars over the last hour, 24 hours, 7 days or 30 days, like the charts in macOS's
-  Battery settings. A strip shows when the Mac slept, and brief wakes during sleep show
-  as small power bars. Hover for exact readings (macOS 14 or later).
-- Energy by app: which apps used the most energy over the last hour, 24 hours, 7 days
-  or 30 days, in total or on battery only, with helpers counted towards their app.
-  Citrus Battery reads every app's running total once a minute, which takes a few
-  milliseconds.
-- Preventing sleep: apps keeping the Mac awake or its display on, such as a video call,
-  audio playing or `caffeinate`, with how long they've done so, in the menu and on
-  the This Mac page.
+**Your Mac**
+- Charge, health (full-charge capacity ÷ design capacity), charge cycles,
+  temperature, voltage, current, time remaining, manufacturer and manufacture date.
+- Power from the SMC: system usage and its 1-minute peak, adapter input, battery
+  charge or discharge rate, CPU temperature and fan speed.
+- Energy page: battery level, power use, CPU temperature and fan speed for the last
+  hour, 24 hours, 7 days or 30 days, with when the Mac slept and its brief wakes, or
+  a live view of the last 2 minutes.
 - Charger check: the charger's name and maker, the power it agreed with the Mac, the
-  USB-C voltage and current options it offers, and how much it's supplying now. It says
-  when the charger is what limits charging speed, or can't keep up and the battery
-  drains while plugged in.
-- Charge limits: shows macOS's Charge Limit and Optimized Battery Charging, and spots
-  third-party charge limiters (AlDente, Battery Toolkit, batt). Where a limit can make
-  reported capacity read low, it says so.
-- Cell voltages for each cell in the pack, with a warning when they drift apart.
-- Sleep drain: how much charge the Mac lost during each sleep of 30 minutes or more
-  on battery, and a warning when it's unusually high. A Sleep page keeps every sleep
-  and shows the average drain, loss per sleep and brief wakes for any period, with a
-  chart and a sortable table. It also shows why the Mac woke (scheduled tasks, network
-  upkeep, Wi-Fi or Bluetooth), read from macOS's power log, and which scheduled tasks
-  woke it most, for the whole period or for the sleeps you pick in the chart or table.
-  Wake Details lists every brief wake with how long the Mac stayed awake, what kept it
-  awake, and which apps iCloud or background downloads worked for, and tells push
-  notifications apart from other Wi-Fi wakes. The system log is read once per sleep, at
-  background priority and preferably on the charger, so viewing the details costs nothing.
-- Permanent battery failure flags, decoded.
-- A notice when health falls below 80%, with a link to search for a replacement.
+  USB-C voltage and current options it offers, and whether it limits charging.
+- Charge limits: macOS's Charge Limit and Optimized Battery Charging, and
+  third-party limiters (AlDente, Battery Toolkit, batt).
+- Sleep: the charge lost in each sleep, a warning when it's unusually high, why the
+  Mac woke, and every brief wake with what kept it awake.
+- Apps preventing sleep, cell voltages, permanent battery failure flags, and a
+  notice when health falls below 80%.
+
+**Apps**
+- CPU and energy for every app, recorded once a minute, with helper processes
+  counted towards their app.
+- Alerts for sustained CPU load, high power on battery and long sleep blocks, each
+  with its own threshold, and a list of apps never to alert about.
+- macOS's own *Using Significant Energy* list in the menu bar panel.
 
 **iPhone and iPad**
-- Devices connected by USB or on the same Wi-Fi network appear in the sidebar and menu
-  bar, with charge, health, cycles, temperature, charger and lifetime data.
-- Shows when iOS has paused charging because of Charge Limit or Optimized Battery
-  Charging.
+- Devices connected by USB or on the same Wi-Fi network, with charge, health,
+  cycles, temperature, charger and lifetime data.
 
 **History**
-- Auto-Record saves each battery about once an hour when something changes.
-- Health forecast: a trend line through the last year of readings, showing how fast
-  the battery is losing capacity and roughly when it will reach 80%.
-- A health chart, a sortable table, JSON backup and restore, and import of
-  coconutBattery backups (`.ccba`, which needs coconutBattery installed).
-
-**Battery Lifetime Data**
-- Total operating time, age, temperature and pack-voltage extremes, peak charge and
-  discharge current (also as a C-rate), the number of temperature samples, the last
-  gauge calibration and any battery failures. Available for the Mac and each device.
-
-**Advanced Viewer**
-- Every value the battery and device report, as a searchable tree. Also NVMe SSD
-  health (life used, data read and written, power-on hours, errors), displays and
-  USB devices. Everything can be copied as tab-separated text.
+- Battery records about once an hour, a health forecast (loss per year and when it
+  reaches 80%), a chart and table, JSON backup and restore, and import of
+  coconutBattery backups.
 
 **Menu bar and notifications**
-- macOS's own battery icon, drawn by macOS: filled to the exact charge, with a bolt
-  while charging and a plug when charging is paused, yellow in Low Power Mode and red
-  when nearly empty. Optionally with the percentage inside, as macOS can show it, a
-  leaf in any colour beside or on the battery for Low Power Mode instead, or yellow
-  when the charge is low.
-- Status text built from the items you pick: charge, cycles, temperature, health,
-  time remaining, charge status, system usage, battery in/out and charger.
-- A menu styled like Control Center's, with glass on macOS 26 or later: charge and
-  health, battery details, Low Power Mode and **Charging On Hold** status, your iPhones
-  and iPads, and a shortcut to macOS's Battery settings.
-- Can open at login, starting in the menu bar without its window, with an optional
-  menu-bar-only mode.
-- Notifications for low charge, low time remaining, fully charged, and an iPhone/iPad
-  reaching a chosen level.
+- macOS's own battery icon, with a bolt while charging, or status text built from
+  the items you pick: charge, cycles, temperature, health, time remaining, charge
+  status, system usage, battery in/out and charger.
+- A panel with the blocks you choose, in the order you choose.
+- Notifications for low charge, low time remaining, fully charged, an iPhone or iPad
+  reaching a chosen level, and the app alerts above.
+- Opens at login, optionally in the menu bar only, without a Dock icon.
 
-**Settings**
-- 8 temperature units, mAh or Wh, raw or macOS-style percentages, and a smoothed or
-  fast (1-second) refresh.
-- `citrusbattery://` links (`mac`, `history`, `sleep`, `settings`, `device/<udid>`, `advanced[/<udid>]`,
-  `lifetime[/<udid>]`) and command-line output (`--dump`, `--ios`, `--advanced`).
+**Also**
+- 8 temperature units, mAh or Wh, raw or macOS-style percentages.
+- `pulse://` links (`overview`, `battery`, `energy`, `activity`, `sleep`,
+  `history`, `settings`, `device/<udid>`, `advanced[/<udid>]`, `lifetime[/<udid>]`).
+- Works on Apple Silicon and Intel Macs running macOS 14 or later.
 
-Works on Apple Silicon and Intel Macs.
+## Install
 
-## Comparison
-
-How Citrus Battery compares with coconutBattery 4.4. **Paid** marks features that
-need coconutBattery Plus.
-
-| Feature | Citrus Battery | coconutBattery |
-|---|:-:|:-:|
-| Price | Free | Free, Plus is paid |
-| Source code | Open (GPL v3) | Closed |
-| Mac battery: charge, health, cycles, temperature, manufacture date | ✓ | ✓ |
-| Live power use | ✓ | ✓ |
-| Charge limit detection and advice | ✓ | — |
-| Power history chart, up to 30 days, with sleep and brief wakes | ✓ | — |
-| Charger check: agreed power, voltage options, whether it limits charging | ✓ | — |
-| Sleep drain per sleep, with a warning when high | ✓ | — |
-| Sleep history with statistics for any date range | ✓ | — |
-| Why the Mac woke during sleep | ✓ | — |
-| Energy use by app, up to 30 days | ✓ | — |
-| Apps preventing sleep | ✓ | — |
-| Health forecast: loss per year and when health reaches 80% | ✓ | — |
-| iPhone/iPad over USB | ✓ | ✓ |
-| iPhone/iPad over Wi-Fi | ✓ | Paid |
-| History with automatic recording and backups | ✓ | ✓ |
-| Menu bar status | ✓ | ✓ |
-| Custom menu bar text and notifications | ✓ | Paid |
-| Battery Lifetime Data | ✓ | Paid |
-| Advanced Viewer (SSD health, displays, USB) | ✓ | Paid |
-| Wh units, fast refresh, all 8 temperature units | ✓ | Paid |
-| Printable information sheet | — | ✓ |
-| Online comparison with other devices | — | ✓ |
-| Automatic updates | ✓ | ✓ |
+There's no prebuilt release of Pulse yet: build it from source (below) and drag
+`dist/Pulse.app` into **Applications**. The app is ad hoc signed and not notarized,
+so the first time macOS may ask you to allow it in **System Settings → Privacy &
+Security → Open Anyway**.
 
 ## Building
 
-Citrus Battery runs on macOS 14 or later. Building requires Swift 6 (Xcode or the
-Command Line Tools), Python 3 and pkg-config. librsvg renders the app icon from
-`assets/icon.svg`; without it, the pre-rendered `assets/AppIcon.icns` is used:
+Pulse needs macOS 14 or later, Swift 6 (Xcode or the Command Line Tools),
+Python 3 and pkg-config. librsvg renders the app icon from `assets/icon.svg`;
+without it, the pre-rendered `assets/AppIcon.icns` is used:
 
 ```bash
 brew install pkgconf librsvg
 ./scripts/build-dependencies.sh  # libimobiledevice and its libraries, for macOS 14
 ```
 
-`scripts/build-dependencies.sh` builds libimobiledevice, libplist,
-libimobiledevice-glue, libusbmuxd, libtatsu and OpenSSL from pinned, checksummed
-source releases into `.build/deps`, targeting macOS 14. `scripts/build-app.sh`
-copies them into the app bundle and embeds the pinned Sparkle framework, so the
-built app runs on Macs without Homebrew. Sparkle verifies signed update feeds and
-downloads before installing them. Without `.build/deps`, the build falls back to
-Homebrew's libimobiledevice, which raises the app's minimum macOS to that of the
-machine Homebrew built it for.
+`scripts/build-dependencies.sh` builds libimobiledevice and its dependencies from
+pinned, checksummed source releases into `.build/deps`, and `scripts/build-app.sh`
+copies them into the app, so it runs on Macs without Homebrew.
 
 ```bash
-swift build                      # debug build
-./scripts/build-app.sh           # release build → dist/Citrus Battery.app
-./scripts/package-release.sh     # ZIPs, matching sources and checksums
+swift build                 # debug build
+./scripts/build-app.sh      # release build → dist/Pulse.app
 ```
 
-Packaging needs a clean, committed checkout. See [releasing](docs/RELEASING.md)
-for the GitHub workflow and publishing instructions. The root `VERSION` file is
-the source of the app and release version: `1.0`, then `1.0.1` for fixes, `1.1`
-for new features, and `2.0` for major compatibility changes.
-
-Command-line helpers:
+Command-line helpers (the executable keeps Citrus Battery's name, which eases
+merging fixes from it):
 
 ```bash
 .build/debug/CitrusBattery --dump              # print current readings
-.build/debug/CitrusBattery --snapshot out.png  # render the main view to an image
+.build/debug/CitrusBattery --ios               # list connected iPhones and iPads
+.build/debug/CitrusBattery --snapshot out.png  # render the Energy view to an image
 ```
 
 ## Testing
 
 ```bash
 swift test
+python3 scripts/test-app-launch.py dist/Pulse.app   # launches the built app
 ```
 
-With only the Command Line Tools installed, Swift Testing's macro plugin isn't on the
-default search path, so pass it explicitly:
+With only the Command Line Tools installed, pass Swift Testing's plugin path:
 
 ```bash
 swift test -Xswiftc -plugin-path \
   -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
 ```
 
-With a macOS GUI session, test the updater's real signature verification,
-installation and relaunch using disposable apps and an ephemeral signing key:
-
-```bash
-swift package resolve
-python3 scripts/test-updater.py
-```
-
-Regenerate the README screenshots on macOS with:
-
-```bash
-./scripts/readme-screenshots.sh
-```
-
-This renders the actual app views with fictional readings and an in-memory
-history database. It does not read connected devices or your saved history, and
-the sample-data renderer is excluded from release builds.
+Regenerate the screenshots with `./scripts/readme-screenshots.sh`. It renders the
+app's real views with fictional readings and an in-memory history, and never reads
+your devices or saved data.
 
 ## Layout
 
@@ -363,11 +218,15 @@ the sample-data renderer is excluded from release builds.
 | `Sources/CSMC` | C shims for the AppleSMC user client and NVMe SMART |
 | `Sources/CPowerUI` | Read-only charge limit status from macOS |
 | `Sources/CIDevice` | iPhone/iPad access through libimobiledevice |
-| `Sources/CitrusKit` | Data layer: battery, power, devices, history, units |
-| `Sources/CitrusBattery` | SwiftUI app |
+| `Sources/CitrusKit` | Data layer: battery, power, processes, devices, history, units |
+| `Sources/CitrusBattery` | The SwiftUI app |
 | `Tests/CitrusKitTests` | Unit tests, including fixtures from real Apple Silicon and Intel layouts |
 
-## License
+## Credits and license
 
-Citrus Battery is free software, licensed under the
-[GNU General Public License v3.0](LICENSE).
+Pulse is based on [Citrus Battery](https://github.com/citrus-apps/citrus-battery)
+by [Citrus Apps](https://github.com/citrus-apps), whose battery, device, history
+and sleep features it builds on. Thank you.
+
+Pulse is free software, licensed under the
+[GNU General Public License v3.0](LICENSE), like Citrus Battery.
