@@ -69,6 +69,7 @@ struct SettingsWindow: View {
             case .data:
                 HistorySettings()
                 DataSettings()
+                PrivacySettings()
             }
         }
         .formStyle(.grouped)
@@ -619,6 +620,29 @@ private struct DataSettings: View {
                     Text("Readings, hourly totals, events, and fan and temperature readings are deleted. "
                         + "Battery history is kept. This can't be undone.")
                 }
+        }
+    }
+}
+
+private struct PrivacySettings: View {
+    @EnvironmentObject private var updater: AppUpdater
+
+    var body: some View {
+        Section("Privacy") {
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(updater.isPackaged ? "Only checks GitHub for updates" : "No internet connection")
+                    Text(Privacy.details(checksForUpdates: updater.isPackaged))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } icon: {
+                Image(systemName: "lock.shield.fill")
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(Color.blue.gradient, in: RoundedRectangle(cornerRadius: 5))
+            }
         }
     }
 }
