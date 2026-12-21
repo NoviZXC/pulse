@@ -2,7 +2,7 @@ name: Build and release
 
 on:
   push:
-    branches: [main, feature/mac-battery-core]
+    branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -79,10 +79,8 @@ jobs:
         run: |
           if [[ -n "$SPARKLE_PRIVATE_KEY" ]]; then
             ./scripts/generate-update-feed.sh
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "error: configure the SPARKLE_PRIVATE_KEY repository secret before releasing" >&2
-            exit 1
           else
+            # Pulse doesn't update itself yet: releases ship the app archives only.
             echo "No updater signing key configured; application artifacts only."
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -117,15 +115,16 @@ jobs:
             sha256sum -c "$checksum"
           done
           cd ..
-          test -s dist/appcast-arm64.xml
-          test -s dist/appcast-x86_64.xml
+          # Update feeds are attached only when the updater signing key exists.
+          shopt -s nullglob
+          appcasts=(dist/appcast-*.xml)
           flags=()
           if [[ "${GITHUB_REF_NAME#v}" == 0.* || "$GITHUB_REF_NAME" == *-* ]]; then
             flags+=(--prerelease)
           fi
-          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 dist/appcast-*.xml \
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 "${appcasts[@]}" \
             --draft \
-            --verify-tag --title "Citrus Battery ${GITHUB_REF_NAME#v}" \
+            --verify-tag --title "Pulse ${GITHUB_REF_NAME#v}" \
             --notes-file docs/RELEASE-NOTES.md "${flags[@]}"
           # All archives and signed feeds must be available before this becomes
           # the latest stable release used by installed applications.
