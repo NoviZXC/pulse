@@ -148,7 +148,7 @@ struct MenuBarLabel: View {
         let hasIconGroup = showsIcon || style.showsLeaf
         return HStack(spacing: 4) {
             if hasIconGroup && symbolPosition != .right { iconGroup }
-            if !text.isEmpty { Self.labelText(text).monospacedDigit() }
+            if !text.isEmpty { Self.labelText(text) }
             if hasIconGroup && symbolPosition == .right { iconGroup }
         }
         .font(.system(size: 13))
@@ -156,7 +156,39 @@ struct MenuBarLabel: View {
     }
 
     /// The text, with a small calendar where the formatter marked the date.
-    static func labelText(_ text: String) -> Text {
+    /// The text, with a small calendar where the formatter marked the date and
+    /// the day drawn inside a calendar where it marked the day.
+    static func labelText(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(labelRuns(text).enumerated()), id: \.offset) { _, run in
+                switch run {
+                case let .text(words): inlineText(words).monospacedDigit()
+                case let .day(day): CalendarDayIcon(day: day)
+                }
+            }
+        }
+    }
+
+    enum LabelRun { case text(String), day(String) }
+
+    /// Splits the text where a day goes inside a calendar; the rest stays one Text,
+    /// so its spacing is the font's own.
+    static func labelRuns(_ text: String) -> [LabelRun] {
+        var runs: [LabelRun] = []
+        var words: [String] = []
+        for word in text.split(separator: " ").map(String.init) {
+            if word.hasPrefix(MenuBarFormatter.dayCalendarMarker) {
+                if !words.isEmpty { runs.append(.text(words.joined(separator: " "))); words = [] }
+                runs.append(.day(String(word.dropFirst(MenuBarFormatter.dayCalendarMarker.count))))
+            } else {
+                words.append(word)
+            }
+        }
+        if !words.isEmpty { runs.append(.text(words.joined(separator: " "))) }
+        return runs
+    }
+
+    private static func inlineText(_ text: String) -> Text {
         let parts = text.components(separatedBy: MenuBarFormatter.dateIconMarker)
         return parts.dropFirst().reduce(Text(parts[0])) { line, part in
             line + Text(Image(systemName: "calendar")).font(.system(size: 11)) + Text("\u{2009}" + part)
@@ -920,5 +952,26 @@ private struct PanelButton: View {
 
     var body: some View {
         MenuItem(action: action) { Text(title) }
+    }
+}
+
+/// The day inside a small calendar page, drawn with the battery icon's stroke
+/// and in the label's ink, so a lone "21" reads as the date.
+struct CalendarDayIcon: View {
+    let day: String
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                .strokeBorder(lineWidth: 1.2)
+            UnevenRoundedRectangle(topLeadingRadius: 3.5, topTrailingRadius: 3.5, style: .continuous)
+                .frame(height: 3.5)
+            Text(day)
+                .font(.system(size: day.count > 2 ? 7 : 9, weight: .semibold))
+                .monospacedDigit()
+                .padding(.top, 3.5)
+                .frame(maxHeight: .infinity)
+        }
+        .frame(width: 18, height: 15)
     }
 }

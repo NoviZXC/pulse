@@ -557,6 +557,15 @@ struct MenuBarDateTests {
         #expect(MenuBarFormatter.render("%CHARGE%", values: values) == "82%")
     }
 
+    @Test func putsTheDayInsideTheCalendar() {
+        var values = Self.values("en_GB")
+        values.showsDateIcon = true
+        let d = MenuBarFormatter.dayCalendarMarker
+        #expect(MenuBarFormatter.render("%WEEKDAY% %DAY%", values: values) == "Mon \(d)21")
+        values.showsDateIcon = false
+        #expect(MenuBarFormatter.render("%WEEKDAY% %DAY%", values: values) == "Mon 21")
+    }
+
     @Test func sitsBesideTheCharge() {
         #expect(MenuBarFormatter.render("%CHARGE% %DATE%", values: Self.values("en_GB")) == "82% 21/12")
         #expect(MenuBarToken.tokens(in: "%DATE% %CHARGE%") == [.date, .charge])

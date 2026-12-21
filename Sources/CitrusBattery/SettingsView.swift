@@ -256,7 +256,8 @@ private struct MenuBarSettings: View {
                     }
                 }
                 if shownTokens.contains(where: \.isDate) {
-                    Toggle("Show a calendar icon before the date", isOn: $dateIcon)
+                    Toggle("Show a calendar icon", isOn: $dateIcon)
+                        .help("With Day shown, the day goes inside the calendar; otherwise a small calendar goes before the date.")
                 }
             } header: {
                 Text("Menu bar text")

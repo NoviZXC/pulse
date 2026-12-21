@@ -90,8 +90,9 @@ public struct MenuBarValues: Sendable, Equatable {
     public var date: Date = Date()
     public var locale: Locale = .autoupdatingCurrent
     public var timeZone: TimeZone = .autoupdatingCurrent
-    /// Marks the first date token with `MenuBarFormatter.dateIconMarker`, where
-    /// the label draws a small calendar.
+    /// Asks for a calendar: with Day shown, the day is marked with
+    /// `MenuBarFormatter.dayCalendarMarker` and drawn inside a calendar;
+    /// otherwise the first date token gets `dateIconMarker`, a small calendar before it.
     public var showsDateIcon = false
 
     public init(chargeFraction: Double? = nil, cycleCount: Int? = nil, temperatureText: String? = nil,
@@ -119,10 +120,13 @@ public enum MenuBarFormatter {
     public static func render(_ format: String, values v: MenuBarValues) -> String {
         var text = format
         var removed = false
-        let iconToken = v.showsDateIcon ? MenuBarToken.tokens(in: format).first(where: \.isDate) : nil
+        let shown = MenuBarToken.tokens(in: format)
+        let dayCalendar = v.showsDateIcon && shown.contains(.day)
+        let iconToken = v.showsDateIcon && !dayCalendar ? shown.first(where: \.isDate) : nil
         for token in MenuBarToken.allCases where text.contains(token.rawValue) {
             var value = value(for: token, in: v) ?? "–"
             if token == iconToken, !value.isEmpty { value = dateIconMarker + value }
+            if dayCalendar, token == .day, !value.isEmpty { value = dayCalendarMarker + value }
             if value.isEmpty {
                 removed = true
                 for spaced in [" " + token.rawValue, token.rawValue + " ", token.rawValue] {
@@ -138,6 +142,8 @@ public enum MenuBarFormatter {
 
     /// Stands in the text for the calendar the label draws before the date.
     public static let dateIconMarker = "\u{E000}"
+    /// Starts the day ("\u{E001}21") that the label draws inside a calendar.
+    public static let dayCalendarMarker = "\u{E001}"
 
     static let separators: Set<String> = ["·", "•", "|", "/", "-", "–", "—"]
 
