@@ -155,7 +155,6 @@ struct MenuBarLabel: View {
         .foregroundStyle(ink.map(Color.init(nsColor:)) ?? .black)
     }
 
-    /// The text, with a small calendar where the formatter marked the date.
     /// The text, with a small calendar where the formatter marked the date and
     /// the day drawn inside a calendar where it marked the day.
     static func labelText(_ text: String) -> some View {
