@@ -48,6 +48,9 @@ struct MenuBarLabel: View {
     @AppStorage(PreferenceKey.leafUsesColour) private var leafUsesColour = false
     @AppStorage(PreferenceKey.leafColour) private var leafColour = StoredColour.defaultLeaf
     @AppStorage(PreferenceKey.chargeRelativeToLimit) private var relativeToLimit = false
+    /// Bumped when the day, region or time zone changes, so the date tokens
+    /// redraw even while the battery reads the same.
+    @State private var dateTick = 0
 
     /// In the menu bar the label follows the menu bar's appearance; elsewhere
     /// (the Settings preview) the app's.
@@ -59,6 +62,7 @@ struct MenuBarLabel: View {
         // bars; when anything is coloured (the battery fill, a coloured leaf) the
         // image keeps its colours, so the rest is drawn in the menu bar's own ink.
         let style = self.style
+        let _ = dateTick
         let text = MenuBarFormatter.render(
             format, values: monitor.menuBarValues(temperatureUnit: temperatureUnit, capacityStyle: capacityStyle,
                                                   relativeToLimit: relativeToLimit, chargeVisibility: chargeVisibility))
@@ -78,7 +82,15 @@ struct MenuBarLabel: View {
         Image(nsImage: MenuBarImageCache.image(for: key) {
             Self.render(content(style, text: text, ink: ink), template: !coloured)
         })
+        .onReceive(Self.dateChanges) { _ in dateTick &+= 1 }
     }
+
+    /// The day turning over (also posted on waking past midnight), and the
+    /// region or time zone changing.
+    private static let dateChanges = NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+        .merge(with: NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification),
+               NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
+        .receive(on: RunLoop.main)
 
     /// The percentage inside the icon, when chosen and allowed by the
     /// plugged-in/on-battery setting, like the text's.

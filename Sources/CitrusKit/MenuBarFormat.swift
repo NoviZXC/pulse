@@ -11,6 +11,10 @@ public enum MenuBarToken: String, CaseIterable, Identifiable, Sendable {
     case systemPower = "%SYSWATT%"
     case batteryPower = "%BATWATT%"
     case charger = "%CHARGER%"
+    case day = "%DAY%"
+    case date = "%DATE%"
+    case weekday = "%WEEKDAY%"
+    case dayMonth = "%DAYMONTH%"
 
     public var id: String { rawValue }
 
@@ -25,6 +29,10 @@ public enum MenuBarToken: String, CaseIterable, Identifiable, Sendable {
         case .systemPower: "System Usage"
         case .batteryPower: "Battery In/Out"
         case .charger: "Charger"
+        case .day: "Day"
+        case .date: "Date"
+        case .weekday: "Weekday"
+        case .dayMonth: "Day and Month"
         }
     }
 
@@ -75,6 +83,11 @@ public struct MenuBarValues: Sendable, Equatable {
     public var systemWatts: Double?
     public var batteryWatts: Double?
     public var chargerWatts: Int?
+    /// The date for the date tokens, written for `locale` and `timeZone` as
+    /// macOS's own menu bar clock writes it.
+    public var date: Date = Date()
+    public var locale: Locale = .autoupdatingCurrent
+    public var timeZone: TimeZone = .autoupdatingCurrent
 
     public init(chargeFraction: Double? = nil, cycleCount: Int? = nil, temperatureText: String? = nil,
                 healthFraction: Double? = nil, timeRemainingMinutes: Int? = nil, isCalculatingTimeRemaining: Bool = false, isCharging: Bool = false,
@@ -157,6 +170,23 @@ public enum MenuBarFormatter {
             return v.batteryWatts.map { String(format: "%@%.1f W", $0 >= 0 ? "+" : "−", abs($0)) }
         case .charger:
             return v.chargerWatts.flatMap { $0 > 0 ? "\($0) W" : nil }
+        case .day, .date, .weekday, .dayMonth:
+            return dateText(for: token, in: v)
         }
+    }
+
+    /// The date pieces, each in the region's own order and words: "21",
+    /// "21/12", "lun", "21 dic" in Spanish (Spain); "21", "12/21", "Mon", "Dec 21" in US English.
+    static func dateText(for token: MenuBarToken, in v: MenuBarValues) -> String? {
+        var style = Date.FormatStyle(date: .omitted, time: .omitted, locale: v.locale,
+                                     calendar: v.locale.calendar, timeZone: v.timeZone)
+        switch token {
+        case .day: style = style.day()
+        case .date: style = style.day().month(.defaultDigits)
+        case .weekday: style = style.weekday(.abbreviated)
+        case .dayMonth: style = style.day().month(.abbreviated)
+        default: return nil
+        }
+        return v.date.formatted(style)
     }
 }

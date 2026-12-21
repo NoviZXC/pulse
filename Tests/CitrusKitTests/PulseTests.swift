@@ -520,3 +520,36 @@ struct PanelLayoutTests {
         #expect(layout.visible { $0 != .devices }.contains(.devices) == false)
     }
 }
+
+struct MenuBarDateTests {
+    /// Monday 21 December 2026, mid-afternoon in UTC.
+    static func values(_ locale: String) -> MenuBarValues {
+        var values = MenuBarValues(chargeFraction: 0.82)
+        values.date = ISO8601DateFormatter().date(from: "2026-12-21T15:00:00Z")!
+        values.locale = Locale(identifier: locale)
+        values.timeZone = TimeZone(identifier: "UTC")!
+        return values
+    }
+
+    @Test func followsTheRegion() {
+        let es = Self.values("es_ES")
+        #expect(MenuBarFormatter.render("%DAY%", values: es) == "21")
+        #expect(MenuBarFormatter.render("%DATE%", values: es) == "21/12")
+        #expect(MenuBarFormatter.render("%WEEKDAY%", values: es) == "lun")
+        #expect(MenuBarFormatter.render("%DAYMONTH%", values: es) == "21 dic")
+        let us = Self.values("en_US")
+        #expect(MenuBarFormatter.render("%DATE%", values: us) == "12/21")
+        #expect(MenuBarFormatter.render("%WEEKDAY% %DAYMONTH%", values: us) == "Mon Dec 21")
+    }
+
+    @Test func usesTheTimeZone() {
+        var values = Self.values("en_GB")
+        values.timeZone = TimeZone(identifier: "Pacific/Kiritimati")!  // UTC+14: already the 22nd
+        #expect(MenuBarFormatter.render("%DAY%", values: values) == "22")
+    }
+
+    @Test func sitsBesideTheCharge() {
+        #expect(MenuBarFormatter.render("%CHARGE% %DATE%", values: Self.values("en_GB")) == "82% 21/12")
+        #expect(MenuBarToken.tokens(in: "%DATE% %CHARGE%") == [.date, .charge])
+    }
+}

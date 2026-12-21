@@ -681,7 +681,8 @@ struct FakeSMC: SMCReading {
         timeRemainingMinutes: 165, isCharging: false, systemWatts: 4.21, batteryWatts: -3.14, chargerWatts: 20)
 
     @Test func rendersEveryToken() {
-        let format = MenuBarToken.allCases.map(\.rawValue).joined(separator: " ")
+        let dates: Set<MenuBarToken> = [.day, .date, .weekday, .dayMonth]  // MenuBarDateTests
+        let format = MenuBarToken.allCases.filter { !dates.contains($0) }.map(\.rawValue).joined(separator: " ")
         #expect(MenuBarFormatter.render(format, values: Self.values)
             == "76% 46 24.6°C 98% 2:45 Battery 4.2 W −3.1 W 20 W")
     }
