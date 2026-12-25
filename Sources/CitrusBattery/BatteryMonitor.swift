@@ -146,7 +146,12 @@ final class BatteryMonitor: ObservableObject {
     }
 
     private func updateBatteryTime(_ battery: MacBatterySnapshot?, systemWatts: Double?) {
-        guard !isAsleep else { return }
+        guard !isAsleep else {
+            // The figure from before is out of date by now, and the charger may
+            // have changed since. Left in place, it could set off an alert.
+            if batteryTime != nil { batteryTime = nil }
+            return
+        }
         let now = Date()
         var estimate: BatteryTime?
         // Just unplugged, the battery can still report itself full.

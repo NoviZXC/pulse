@@ -224,6 +224,12 @@ struct TimeEstimateTests {
         #expect(estimator.estimate() == .untilEmpty(minutes: 1))
     }
 
+    @Test func onlyADischargeCountsAsTimeLeft() {
+        #expect(BatteryTime.untilEmpty(minutes: 20).minutesToEmpty == 20)
+        #expect(BatteryTime.untilCharged(minutes: 20, percent: 80).minutesToEmpty == nil)
+        #expect(BatteryTime.calculating(charging: false).minutesToEmpty == nil)
+    }
+
     @Test func summaries() {
         #expect(BatteryTime.untilEmpty(minutes: 252).summary == "4 h 12 min left")
         #expect(BatteryTime.untilCharged(minutes: 48, percent: 80).summary == "48 min until 80%")

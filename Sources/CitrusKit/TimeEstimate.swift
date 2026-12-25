@@ -27,6 +27,11 @@ public enum BatteryTime: Sendable, Equatable {
         }
     }
 
+    /// Minutes of use left. Nil while charging: those count towards something else.
+    public var minutesToEmpty: Int? {
+        if case let .untilEmpty(minutes) = self { minutes } else { nil }
+    }
+
     public var isCalculating: Bool { minutes == nil }
 
     /// Whether this is `other` with, at most, a different number of minutes.

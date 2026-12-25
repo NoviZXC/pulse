@@ -95,7 +95,7 @@ final class Notifier: NSObject, ObservableObject {
         guard let fraction = battery.chargeFraction(style: .apple) else { return }
         let reading = BatteryReading(
             chargePercent: Int((fraction * 100).rounded()),
-            timeToEmptyMinutes: battery.isExternalPowerConnected ? nil : time?.minutes,
+            timeToEmptyMinutes: battery.isExternalPowerConnected ? nil : time?.minutesToEmpty,
             isExternalPowerConnected: battery.isExternalPowerConnected,
             isFullyCharged: battery.isFullyCharged
         )
