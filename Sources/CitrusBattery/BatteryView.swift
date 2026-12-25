@@ -172,6 +172,7 @@ enum MacBatteryText {
 
     static func timeTitle(_ time: BatteryTime?, battery: MacBatterySnapshot) -> String {
         if case let .untilCharged(_, percent) = time, percent < 100 { return "Time until \(percent)%" }
+        if time == .calculating(charging: true) { return "Time until charged" }
         return battery.isCharging ? "Time until full" : "Time until empty"
     }
 

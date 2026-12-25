@@ -114,7 +114,7 @@ struct DoubleBarRow: View {
                 Text("\(capacity(current)) of \(capacity(design)) when new")
             }
             Spacer()
-            Text(scale.wear < 0.005 ? "No wear" : "\(percent(scale.wear)) worn")
+            if health != nil { Text(scale.wear < 0.005 ? "No wear" : "\(percent(scale.wear)) worn") }
         }
         .font(.system(size: 10).monospacedDigit())
         .foregroundStyle(.secondary)

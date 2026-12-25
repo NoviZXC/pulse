@@ -74,13 +74,24 @@ struct TimeEstimateTests {
         #expect(estimator.estimate() == .untilEmpty(minutes: 180))
     }
 
-    @Test func sleepCountsAsAMinuteAtMost() {
-        var estimator = BatteryTimeEstimator()
-        for minute in 0...30 { estimator.add(Self.reading(Double(minute), watts: 10)) }
-        // Eight hours asleep, then a reading as the Mac wakes at high power.
-        estimator.add(Self.reading(510, watts: 40))
-        for minute in 511...540 { estimator.add(Self.reading(Double(minute), watts: 10)) }
-        #expect((165...181).contains(estimator.estimate()!.minutes!))
+    @Test func wakingAtHighPowerDoesNotMakeTheEstimateJump() {
+        for asleep in [10.0, 480] {
+            var estimator = BatteryTimeEstimator(habits: Self.habits(watts: 10))
+            for minute in 0...30 { estimator.add(Self.reading(Double(minute))) }
+            // One reading as the Mac wakes, busy, then five-second ones.
+            estimator.add(Self.reading(30 + asleep, watts: 40))
+            #expect(estimator.estimate() == .untilEmpty(minutes: 180))
+            estimator.add(Self.reading(30 + asleep + 5.0 / 60, watts: 40))
+            #expect(estimator.estimate()!.minutes! > 160)
+        }
+    }
+
+    @Test func aBusySecondBeforeSleepIsForgottenOvernight() {
+        var estimator = BatteryTimeEstimator(habits: Self.habits(watts: 10))
+        for minute in 0...30 { estimator.add(Self.reading(Double(minute), watts: 40)) }
+        #expect(estimator.estimate()!.minutes! < 90)
+        estimator.add(Self.reading(510))
+        #expect(estimator.estimate() == .untilEmpty(minutes: 180))
     }
 
     @Test func habitsLeaveOutTheAdapterSleepAndFailedReadings() {
@@ -112,18 +123,67 @@ struct TimeEstimateTests {
         for index in 0..<9 { minutes[index].averageWatts = 60 }
         var estimator = BatteryTimeEstimator()
         estimator.add(Self.reading(0, watts: 20))
-        estimator.resume(from: minutes, now: Self.start)
+        estimator.resume(from: minutes, sleeps: [], now: Self.start)
         #expect(estimator.estimate() == .untilEmpty(minutes: 90))
         // Plugged in, saved minutes on battery say nothing about now.
         var plugged = BatteryTimeEstimator()
         plugged.add(Self.reading(0, pluggedIn: true))
-        plugged.resume(from: minutes, now: Self.start)
+        plugged.resume(from: minutes, sleeps: [], now: Self.start)
         #expect(plugged.estimate() == nil)
+    }
+
+    @Test func resumingLeavesOutBriefWakes() {
+        var minutes = Self.history(watts: 20, count: 60)
+        for index in 40..<55 { minutes[index].averageWatts = 1 }
+        let sleep = DateInterval(start: minutes[40].start, end: minutes[55].start)
+        var estimator = BatteryTimeEstimator()
+        estimator.add(Self.reading(0, watts: 20))
+        estimator.resume(from: minutes, sleeps: [sleep], now: Self.start)
+        #expect(estimator.estimate() == .untilEmpty(minutes: 90))
+    }
+
+    private static func snapshot(_ changes: [String: Any] = [:], percent: Int? = 50) -> MacBatterySnapshot {
+        let registry: [String: Any] = [
+            "AppleRawCurrentCapacity": 2500, "AppleRawMaxCapacity": 5000, "Voltage": 11400, "Amperage": -1000,
+            "IsCharging": false, "ExternalConnected": false, "FullyCharged": false,
+        ]
+        return MacBatterySnapshot(registry: registry.merging(changes) { $1 }, smc: nil,
+                                  powerSource: PowerSourceInfo(chargePercent: percent))
+    }
+
+    @Test func readingsComeFromTheBattery() throws {
+        let reading = try #require(BatteryTimeEstimator.Reading(battery: Self.snapshot(), systemWatts: 9, date: Self.start))
+        // 5 Ah in three cells.
+        #expect(abs(reading.ratedWattHours - 57) < 0.001)
+        #expect(reading.watts == 9)
+        #expect(reading.charge == 0.5)
+        // A failed power sensor leaves the battery's own output.
+        let sensorless = BatteryTimeEstimator.Reading(battery: Self.snapshot(), systemWatts: 0, date: Self.start)
+        #expect(abs((sensorless?.watts ?? 0) - 11.4) < 0.001)
+        // macOS's percentage wins where the gauge's differs.
+        let shown = BatteryTimeEstimator.Reading(battery: Self.snapshot(percent: 52), systemWatts: 9, date: Self.start)
+        #expect(abs((shown?.charge ?? 0) - 0.515) < 0.001)
+    }
+
+    @Test func missingReadingsLeaveMacOSsEstimate() {
+        let noVoltage = MacBatterySnapshot(registry: ["AppleRawCurrentCapacity": 2500, "AppleRawMaxCapacity": 5000],
+                                           smc: nil, powerSource: nil)
+        #expect(BatteryTimeEstimator.Reading(battery: noVoltage, systemWatts: 9, date: Self.start) == nil)
+        let noCurrent = MacBatterySnapshot(registry: [
+            "AppleRawCurrentCapacity": 2500, "AppleRawMaxCapacity": 5000, "Voltage": 11400,
+            "IsCharging": true, "ExternalConnected": true,
+        ], smc: nil, powerSource: PowerSourceInfo(timeToFullMinutes: 80))
+        #expect(BatteryTimeEstimator.Reading(battery: noCurrent, systemWatts: 9, date: Self.start) == nil)
+        #expect(BatteryTime(macOS: noCurrent) == .untilCharged(minutes: 80, percent: 100))
     }
 
     @Test func chargingCountsToTheLimitOrFull() {
         var estimator = BatteryTimeEstimator()
-        estimator.add(Self.reading(0, rate: 0.005, pluggedIn: true, charging: true))
+        // Plugging in: the climbing current of the first minute doesn't count.
+        estimator.add(Self.reading(-1))
+        for minute in [0, 0.5, 0.9] {
+            estimator.add(Self.reading(minute, rate: 0.001, pluggedIn: true, charging: true))
+        }
         #expect(estimator.estimate(limitPercent: 80) == .calculating(charging: true))
         for minute in 1...5 {
             estimator.add(Self.reading(Double(minute), rate: 0.005, pluggedIn: true, charging: true))
@@ -132,9 +192,20 @@ struct TimeEstimateTests {
         // Slows down near full: longer than at a constant rate.
         guard case let .untilCharged(minutes, 100) = estimator.estimate() else { Issue.record("not to full"); return }
         #expect((101...130).contains(minutes))
-        // Charging past the limit is macOS calibrating the gauge.
+        // At the limit the countdown ends; it doesn't start again to full.
+        estimator.add(Self.reading(5.5, charge: 0.803, rate: 0.005, pluggedIn: true, charging: true))
+        #expect(estimator.estimate(limitPercent: 80) == .untilCharged(minutes: 1, percent: 80))
+        // Charging well past the limit is macOS calibrating the gauge.
         estimator.add(Self.reading(6, charge: 0.85, rate: 0.005, pluggedIn: true, charging: true))
         guard case .untilCharged(_, 100) = estimator.estimate(limitPercent: 80) else { Issue.record("not to full"); return }
+    }
+
+    @Test func alreadyChargingAtLaunchEstimatesWithinAMinute() {
+        var estimator = BatteryTimeEstimator()
+        for second in stride(from: 0.0, through: 35, by: 5) {
+            estimator.add(Self.reading(second / 60, rate: 0.01, pluggedIn: true, charging: true))
+        }
+        #expect(estimator.estimate(limitPercent: 80) == .untilCharged(minutes: 30, percent: 80))
     }
 
     @Test func aChargerTooWeakToChargeKeepsCalculating() {

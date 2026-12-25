@@ -173,7 +173,7 @@ public enum MenuBarFormatter {
         case .timeRemaining:
             // Nothing to count down when full or when charging is paused on the
             // adapter; "Full" and "Not charging" are the status token's to show.
-            if v.isFullyCharged || (v.isExternalPowerConnected && !v.isCharging) { return "" }
+            if v.isExternalPowerConnected && (v.isFullyCharged || !v.isCharging) { return "" }
             if v.isCalculatingTimeRemaining { return "--:--" }
             return v.timeRemainingMinutes.map(DurationFormat.hoursMinutes)
         case .status:

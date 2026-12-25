@@ -133,18 +133,24 @@ final class BatteryMonitor: ObservableObject {
         powerHistory.removeAll { $0.date < now.addingTimeInterval(-Self.historyWindow) }
     }
 
+    /// Set between going to sleep and waking. macOS wakes the Mac briefly in
+    /// between, and those readings say nothing about how it's used.
+    var isAsleep = false
+
     /// Teaches the time estimate from the saved power minutes.
     func learnHabits(from minutes: [PowerMinute], sleeps: [DateInterval]) {
         let now = Date()
         timeEstimator.habits = BatteryHabits(minutes: minutes, sleeps: sleeps, now: now)
-        timeEstimator.resume(from: minutes, now: now)
+        timeEstimator.resume(from: minutes, sleeps: sleeps, now: now)
         batteryTimeUpdated = .distantPast
     }
 
     private func updateBatteryTime(_ battery: MacBatterySnapshot?, systemWatts: Double?) {
+        guard !isAsleep else { return }
         let now = Date()
         var estimate: BatteryTime?
-        if let battery, !battery.isFullyCharged {
+        // Just unplugged, the battery can still report itself full.
+        if let battery, !(battery.isFullyCharged && battery.isExternalPowerConnected) {
             if let reading = BatteryTimeEstimator.Reading(battery: battery, systemWatts: systemWatts, date: now) {
                 timeEstimator.add(reading)
                 estimate = timeEstimator.estimate(limitPercent: chargeLimit?.fixedLimitPercent)

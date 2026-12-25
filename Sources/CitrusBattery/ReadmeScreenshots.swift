@@ -73,6 +73,17 @@ enum ReadmeScreenshots {
                     .environmentObject(Navigator()).environmentObject(AppUpdater())
                     .environmentObject(ProcessMonitorController(battery: scene.monitor, store: processStore)),
                     to: directory.appendingPathComponent("\(scene.name)\(dark ? "-dark" : "").png"))
+                guard scene.name == "default" || scene.name == "single" else { continue }
+                let navigator = Navigator()
+                navigator.settingsSection = .panel
+                try capture(SettingsWindow()
+                    .environmentObject(scene.monitor).environmentObject(devices).environmentObject(history)
+                    .environmentObject(navigator).environmentObject(AppUpdater())
+                    .environmentObject(ProcessMonitorController(battery: scene.monitor, store: processStore))
+                    .environmentObject(Notifier(monitor: scene.monitor, iosDevices: devices)),
+                    title: SettingsSection.panel.title, size: NSSize(width: 780, height: 700),
+                    scrolledTo: scene.name == "single" ? 420 : 0,
+                    to: directory.appendingPathComponent("settings-\(scene.name)\(dark ? "-dark" : "").png"))
             }
         }
         exit(0)
