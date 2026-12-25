@@ -38,9 +38,15 @@ Free software under the GPL v3.
 - **Overview and Needs Attention.** One page with charge, health, power and
   temperature at a glance, plus what needs a look: battery failures, charger or
   charge limit advice, high drain during sleep, heavy apps and sleep blockers.
-- **A customizable menu bar panel.** Show, hide and reorder its blocks (Charge,
-  Health, Battery, System, Fan, Needs Attention, Using Significant Energy,
-  Devices), with a live preview in Settings.
+- **Its own time estimate.** How long the battery will last, from the power the Mac
+  is using and what it usually uses on battery, or how long until it's charged to
+  your charge limit. It's ready as soon as you unplug once there's an hour of
+  history, and steadier than macOS's; on recorded discharges it was about as accurate.
+- **A customizable menu bar panel.** Show, hide and reorder its blocks (Charge
+  Ring, Charge, Health, Double Bar, Circles, Battery, System, Fan, Needs Attention,
+  Using Significant Energy, Devices), with a live preview in Settings. The Double
+  Bar, which sets charge against health in one of two styles, and the Circles, four
+  readings of your choice, start turned off.
 - **Charge limit aware.** A small dot after the percentage when a charge limit is
   holding the charge, the option to show charge relative to the limit, and the
   choice to show the percentage always, only on the charger or only on battery.
