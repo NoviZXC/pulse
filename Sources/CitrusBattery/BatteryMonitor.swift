@@ -24,6 +24,13 @@ final class BatteryMonitor: ObservableObject {
     @Published private(set) var cpuUsage: Double?
     /// Fan speed and CPU temperature, as of the last refresh.
     @Published private(set) var thermal = ThermalSnapshot()
+    /// How long the battery will last or take to charge: the one figure every
+    /// page, the menu bar and the alerts show. Nil when nothing's counting down.
+    @Published private(set) var batteryTime: BatteryTime?
+    private var timeEstimator = BatteryTimeEstimator()
+    private var batteryTimeUpdated = Date.distantPast
+    /// The gauge refreshes about once a minute; more often would only be noise.
+    private static let batteryTimeInterval: TimeInterval = 60
     private var lastCPUTicks: CPUTicks?
 
     private var timer: Timer?
@@ -69,7 +76,7 @@ final class BatteryMonitor: ObservableObject {
     #if DEBUG
     /// Static readings for documentation captures; no hardware reads or timers.
     init(sampleBattery: MacBatterySnapshot, info: MacInfo, name: String,
-         power: PowerReadings, history: [PowerSample], limit: ChargeLimitStatus) {
+         power: PowerReadings, history: [PowerSample], limit: ChargeLimitStatus, time: BatteryTime? = nil) {
         self.macInfo = info
         self.battery = sampleBattery
         self.marketingName = name
@@ -78,6 +85,7 @@ final class BatteryMonitor: ObservableObject {
         self.chargeLimit = limit
         self.interval = .delayed
         self.isLowPowerModeEnabled = false
+        self.batteryTime = time ?? BatteryTime(macOS: sampleBattery)
     }
     #endif
 
@@ -106,8 +114,12 @@ final class BatteryMonitor: ObservableObject {
     }
 
     func refresh() {
-        battery = MacBatteryReader.read()
-        power = PowerReadings.read()
+        let battery = MacBatteryReader.read()
+        let power = PowerReadings.read()
+        // Before `battery` is published: the alerts read it as that arrives.
+        updateBatteryTime(battery, systemWatts: power.systemWatts)
+        self.battery = battery
+        self.power = power
         thermal = ThermalReader.shared.read()
         if let ticks = CPUTicks.read() {
             if let lastCPUTicks { cpuUsage = ticks.usage(since: lastCPUTicks) }
@@ -119,6 +131,31 @@ final class BatteryMonitor: ObservableObject {
             powerHistory.append(PowerSample(date: now, systemWatts: watts))
         }
         powerHistory.removeAll { $0.date < now.addingTimeInterval(-Self.historyWindow) }
+    }
+
+    /// Teaches the time estimate from the saved power minutes.
+    func learnHabits(from minutes: [PowerMinute], sleeps: [DateInterval]) {
+        let now = Date()
+        timeEstimator.habits = BatteryHabits(minutes: minutes, sleeps: sleeps, now: now)
+        timeEstimator.resume(from: minutes, now: now)
+        batteryTimeUpdated = .distantPast
+    }
+
+    private func updateBatteryTime(_ battery: MacBatterySnapshot?, systemWatts: Double?) {
+        let now = Date()
+        var estimate: BatteryTime?
+        if let battery, !battery.isFullyCharged {
+            if let reading = BatteryTimeEstimator.Reading(battery: battery, systemWatts: systemWatts, date: now) {
+                timeEstimator.add(reading)
+                estimate = timeEstimator.estimate(limitPercent: chargeLimit?.fixedLimitPercent)
+            } else {
+                estimate = BatteryTime(macOS: battery)
+            }
+        }
+        let isSameCountdown = estimate.map { new in batteryTime.map(new.continues) ?? false } ?? (batteryTime == nil)
+        guard !isSameCountdown || now.timeIntervalSince(batteryTimeUpdated) >= Self.batteryTimeInterval else { return }
+        batteryTimeUpdated = now
+        if batteryTime != estimate { batteryTime = estimate }
     }
 
     private func schedule() {

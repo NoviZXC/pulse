@@ -22,7 +22,7 @@ final class Notifier: NSObject, ObservableObject {
         center?.delegate = self
         observers.append(monitor.$battery
             .compactMap { $0 }
-            .sink { [weak self] battery in self?.evaluate(battery) })
+            .sink { [weak self, weak monitor] battery in self?.evaluate(battery, time: monitor?.batteryTime) })
         observers.append(iosDevices.$devices
             .sink { [weak self] devices in self?.evaluate(devices) })
         refreshAuthorization()
@@ -91,11 +91,11 @@ final class Notifier: NSObject, ObservableObject {
         }
     }
 
-    private func evaluate(_ battery: MacBatterySnapshot) {
+    private func evaluate(_ battery: MacBatterySnapshot, time: BatteryTime?) {
         guard let fraction = battery.chargeFraction(style: .apple) else { return }
         let reading = BatteryReading(
             chargePercent: Int((fraction * 100).rounded()),
-            timeToEmptyMinutes: battery.isExternalPowerConnected ? nil : battery.timeRemainingMinutes,
+            timeToEmptyMinutes: battery.isExternalPowerConnected ? nil : time?.minutes,
             isExternalPowerConnected: battery.isExternalPowerConnected,
             isFullyCharged: battery.isFullyCharged
         )

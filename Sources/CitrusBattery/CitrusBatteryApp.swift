@@ -22,6 +22,17 @@ enum Entry {
             }
             return
         }
+        if let index = arguments.firstIndex(of: "--panel-screenshots"), index + 1 < arguments.count {
+            MainActor.assumeIsolated {
+                do {
+                    try ReadmeScreenshots.renderPanels(to: URL(fileURLWithPath: arguments[index + 1]))
+                } catch {
+                    FileHandle.standardError.write(Data("Screenshot rendering failed: \(error)\n".utf8))
+                    exit(1)
+                }
+            }
+            return
+        }
         #endif
         if arguments.contains("--notification-smoke-test") {
             MainActor.assumeIsolated {

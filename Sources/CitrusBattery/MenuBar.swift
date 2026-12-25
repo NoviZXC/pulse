@@ -11,8 +11,8 @@ extension BatteryMonitor {
             cycleCount: battery?.cycleCount,
             temperatureText: battery?.temperatureCelsius.map(temperatureUnit.format(celsius:)),
             healthFraction: battery?.healthFraction,
-            timeRemainingMinutes: battery?.timeRemainingMinutes,
-            isCalculatingTimeRemaining: battery?.isCalculatingTimeRemaining ?? false,
+            timeRemainingMinutes: batteryTime?.minutes,
+            isCalculatingTimeRemaining: batteryTime?.isCalculating ?? false,
             isCharging: battery?.isCharging ?? false,
             isExternalPowerConnected: battery?.isExternalPowerConnected ?? false,
             isFullyCharged: battery?.isFullyCharged ?? false,
@@ -480,6 +480,8 @@ struct MenuBarPanel: View {
     @AppStorage(PreferenceKey.panelLayout) private var storedLayout = PanelLayout.standard.stored
     @AppStorage(PreferenceKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius
     @AppStorage(PreferenceKey.capacityStyle) private var capacityStyle = CapacityStyle.defaultStyle
+    @AppStorage(PreferenceKey.doubleBarStyle) private var doubleBarStyle = DoubleBarStyle.split
+    @AppStorage(PreferenceKey.panelCircles) private var storedCircles = PanelCircles.standard.stored
     @EnvironmentObject private var processes: ProcessMonitorController
     @EnvironmentObject private var history: HistoryController
     @StateObject private var energy = SignificantEnergyMonitor()
@@ -491,7 +493,7 @@ struct MenuBarPanel: View {
             let attention = attentionItems
             let blocks = layout.visible { hasContent($0, attention: attention) }
             if let battery = monitor.battery {
-                header(battery)
+                header(battery, showsTime: !blocks.contains(.ring))
             } else {
                 Text(monitor.marketingName ?? "This Mac")
                     .font(.system(size: 13, weight: .semibold))
@@ -554,7 +556,7 @@ struct MenuBarPanel: View {
 
     private func hasContent(_ block: PanelBlock, attention: [AttentionItem]) -> Bool {
         switch block {
-        case .charge, .health, .battery, .system: monitor.battery != nil
+        case .ring, .charge, .health, .doubleBar, .circles, .battery, .system: monitor.battery != nil
         case .fan: monitor.thermal.fan != nil || monitor.thermal.cpuCelsius != nil
         case .attention: !attention.isEmpty
         case .significantEnergy: !(energy.apps ?? []).isEmpty
@@ -565,6 +567,20 @@ struct MenuBarPanel: View {
     @ViewBuilder
     private func content(of block: PanelBlock, attention: [AttentionItem]) -> some View {
         switch block {
+        case .ring:
+            if let battery = monitor.battery {
+                ChargeRingRow(battery: battery, time: monitor.batteryTime, limit: monitor.chargeLimit,
+                              watts: monitor.displayedSystemWatts, style: capacityStyle)
+            }
+        case .doubleBar:
+            if let battery = monitor.battery {
+                DoubleBarRow(battery: battery, style: doubleBarStyle, capacityStyle: capacityStyle)
+            }
+        case .circles:
+            if let battery = monitor.battery {
+                CirclesRow(circles: PanelCircles(stored: storedCircles), battery: battery, time: monitor.batteryTime,
+                           watts: monitor.displayedSystemWatts, capacityStyle: capacityStyle, temperatureUnit: temperatureUnit)
+            }
         case .charge:
             if let battery = monitor.battery {
                 MenuMeter(title: "Charge", fraction: battery.chargeFraction(style: capacityStyle),
@@ -642,21 +658,21 @@ struct MenuBarPanel: View {
         self.events = events
     }
 
-    /// The Mac's name, with what's powering it underneath.
-    private func header(_ battery: MacBatterySnapshot) -> some View {
+    /// The Mac's name, with what's powering it underneath, and the time left
+    /// unless the ring shows it.
+    private func header(_ battery: MacBatterySnapshot, showsTime: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(monitor.marketingName ?? "This Mac")
                 .font(.system(size: 13, weight: .bold))
                 .lineLimit(1)
-            Text(statusLine(battery))
+            Text(statusLine(battery, showsTime: showsTime))
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)
         }
         .menuRowPadding(vertical: 6)
     }
 
-
-    private func statusLine(_ battery: MacBatterySnapshot) -> String {
+    private func statusLine(_ battery: MacBatterySnapshot, showsTime: Bool) -> String {
         let source = battery.isExternalPowerConnected ? "Power Adapter" : "Battery"
         var parts = ["Power Source: \(source)"]
         if battery.isExternalPowerConnected && !battery.isCharging {
@@ -666,10 +682,8 @@ struct MenuBarPanel: View {
             } else if battery.isFullyCharged {
                 parts.append("Fully Charged")
             }
-        } else if battery.isCalculatingTimeRemaining {
-            parts.append(battery.isCharging ? "Calculating time until full…" : "Calculating time left…")
-        } else if let minutes = battery.timeRemainingMinutes {
-            parts.append("\(DurationFormat.readable(minutes)) \(battery.isCharging ? "until full" : "left")")
+        } else if showsTime, let time = monitor.batteryTime {
+            parts.append(time.summary)
         }
         return parts.joined(separator: " · ")
     }
@@ -800,7 +814,7 @@ private struct MenuSeparator: View {
     }
 }
 
-private extension View {
+extension View {
     /// The insets of a macOS menu item.
     func menuRowPadding(vertical: CGFloat = 4) -> some View {
         frame(maxWidth: .infinity, alignment: .leading)

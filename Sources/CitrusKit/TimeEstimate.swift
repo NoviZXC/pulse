@@ -29,6 +29,25 @@ public enum BatteryTime: Sendable, Equatable {
 
     public var isCalculating: Bool { minutes == nil }
 
+    /// Whether this is `other` with, at most, a different number of minutes.
+    public func continues(_ other: BatteryTime) -> Bool {
+        switch (self, other) {
+        case let (.calculating(a), .calculating(b)): a == b
+        case (.untilEmpty, .untilEmpty): true
+        case let (.untilCharged(_, a), .untilCharged(_, b)): a == b
+        default: false
+        }
+    }
+
+    /// A name for the countdown: "Remaining", "Until Full" or "Until 80%".
+    public var title: String {
+        switch self {
+        case .calculating(charging: true): "Until Charged"
+        case .calculating, .untilEmpty: "Remaining"
+        case let .untilCharged(_, percent): "Until \(percent >= 100 ? "Full" : "\(percent)%")"
+        }
+    }
+
     /// "4 h 12 min left", "48 min until 80%", "1 h 2 min until full".
     public var summary: String {
         switch self {

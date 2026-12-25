@@ -37,9 +37,8 @@ struct BatteryView: View {
                          detail: capacity(battery.currentCapacity, battery),
                          decimals: capacityStyle == .raw || battery.powerSource?.chargePercent == nil)
                 FormRow("Status", MacBatteryText.status(battery))
-                FormRow(battery.isCharging ? "Time until full" : "Time until empty",
-                        battery.isCalculatingTimeRemaining
-                            ? "Calculating…" : battery.timeRemainingMinutes.map(DurationFormat.readable))
+                FormRow(MacBatteryText.timeTitle(monitor.batteryTime, battery: battery),
+                        monitor.batteryTime.map { $0.minutes.map(DurationFormat.readable) ?? "Calculating…" })
                 if let limit = monitor.chargeLimit {
                     FormRow("Charge Limit", MacBatteryText.chargeLimit(limit), hidesWhenEmpty: true)
                     FormRow("Optimized Battery Charging", MacBatteryText.optimizedCharging(limit), hidesWhenEmpty: true)
@@ -164,6 +163,16 @@ enum MacBatteryText {
         if battery.isCharging { return "Charging" }
         if battery.isExternalPowerConnected { return "Plugged in, not charging" }
         return "On battery"
+    }
+
+    /// The time left with what it's counting to, or the status when nothing is.
+    static func timeOrStatus(_ time: BatteryTime?, battery: MacBatterySnapshot) -> String {
+        time?.summary ?? status(battery)
+    }
+
+    static func timeTitle(_ time: BatteryTime?, battery: MacBatterySnapshot) -> String {
+        if case let .untilCharged(_, percent) = time, percent < 100 { return "Time until \(percent)%" }
+        return battery.isCharging ? "Time until full" : "Time until empty"
     }
 
     static func chargeLimit(_ limit: ChargeLimitStatus) -> String? {

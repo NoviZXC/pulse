@@ -50,6 +50,7 @@ final class HistoryController: ObservableObject {
     /// Set while the system log is being read, so reads never overlap.
     private var readingSystemLog = false
     private var lastSystemLogCheck = Date.distantPast
+    private var lastHabitsUpdate = Date()
     private var energyMeter = AppEnergyMeter()
     /// The last hour's readings. Saved totals are by the hour, so an hour from
     /// them could span nearly two; this keeps "the last hour" exact.
@@ -466,6 +467,7 @@ final class HistoryController: ObservableObject {
         if let minute = powerAggregator.add(watts: watts, at: Date(), chargePercent: charge,
                                             onAdapter: battery?.isExternalPowerConnected ?? true) {
             savePowerMinute(minute)
+            if Date().timeIntervalSince(lastHabitsUpdate) > 3600 { learnHabits() }
         }
     }
 
@@ -528,11 +530,18 @@ final class HistoryController: ObservableObject {
                 PowerTimeline.record(minute, in: &self.powerMinutes)
             }
             self.sleepPeriods = periods + livePeriods
+            self.learnHabits()
             self.reloadSleepSessions {
                 self.fillBriefWakes()
                 self.importWakeLog()
             }
         }
+    }
+
+    /// Keeps the time estimate up to date with how the Mac is used.
+    private func learnHabits() {
+        lastHabitsUpdate = Date()
+        monitor?.learnHabits(from: powerMinutes, sleeps: sleepPeriods)
     }
 
     // MARK: Editing
