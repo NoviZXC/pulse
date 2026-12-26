@@ -50,6 +50,7 @@ final class HistoryController: ObservableObject {
     /// Set while the system log is being read, so reads never overlap.
     private var readingSystemLog = false
     private var lastSystemLogCheck = Date.distantPast
+    private var lastHabitsUpdate = Date()
     private var energyMeter = AppEnergyMeter()
     /// The last hour's readings. Saved totals are by the hour, so an hour from
     /// them could span nearly two; this keeps "the last hour" exact.
@@ -196,6 +197,7 @@ final class HistoryController: ObservableObject {
         energyMeter.reset()
         energyPowerSource = BatteryUsageInterval()
         sleepStarted = Date()
+        monitor?.isAsleep = true
         let reading = MacBatteryReader.read()
         // A sleep still waiting for the gauge to refresh after the last wake ends
         // here: it takes this reading if the gauge has refreshed since that wake,
@@ -231,6 +233,8 @@ final class HistoryController: ObservableObject {
             sleepPeriods.removeAll { $0.end < cutoff }
         }
         sleepStarted = nil
+        monitor?.isAsleep = false
+        learnHabits()
         guard let sleep = sleepReading else { return }
         sleepReading = nil
         let wokeAt = Date()
@@ -466,6 +470,7 @@ final class HistoryController: ObservableObject {
         if let minute = powerAggregator.add(watts: watts, at: Date(), chargePercent: charge,
                                             onAdapter: battery?.isExternalPowerConnected ?? true) {
             savePowerMinute(minute)
+            if sleepStarted == nil, Date().timeIntervalSince(lastHabitsUpdate) > 3600 { learnHabits() }
         }
     }
 
@@ -528,11 +533,18 @@ final class HistoryController: ObservableObject {
                 PowerTimeline.record(minute, in: &self.powerMinutes)
             }
             self.sleepPeriods = periods + livePeriods
+            self.learnHabits()
             self.reloadSleepSessions {
                 self.fillBriefWakes()
                 self.importWakeLog()
             }
         }
+    }
+
+    /// Keeps the time estimate up to date with how the Mac is used.
+    private func learnHabits() {
+        lastHabitsUpdate = Date()
+        monitor?.learnHabits(from: powerMinutes, sleeps: sleepPeriods)
     }
 
     // MARK: Editing

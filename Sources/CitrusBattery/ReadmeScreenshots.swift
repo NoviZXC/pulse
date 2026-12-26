@@ -28,6 +28,67 @@ enum ReadmeScreenshots {
         }
     }
 
+    /// Just the panel, with its ring, double bar and circles in each state.
+    /// Doesn't bring the app forward, so it can run while the Mac is in use.
+    static func renderPanels(to directory: URL) throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.finishLaunching()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let blocks = "ring,-charge,-health,doubleBar,circles,-battery,-system,-fan,-attention,-significantEnergy,-devices"
+        let bare = "-ring,charge,health,-doubleBar,-circles,battery,system,-fan,-attention,-significantEnergy,-devices"
+        let limit = ChargeLimitStatus(macOSLimitPercent: 80)
+        let charging = makeMonitor(charging: true, fullCharge: 4120, limit: limit,
+                                   time: .untilCharged(minutes: 48, percent: 80))
+        let onBattery = makeMonitor(fullCharge: 4120, time: .untilEmpty(minutes: 252))
+        let calculating = makeMonitor(time: .calculating(charging: false))
+        let scenes: [(name: String, layout: String?, style: DoubleBarStyle, circles: String?, monitor: BatteryMonitor)] = [
+            ("default", nil, .split, nil, onBattery),
+            ("split", blocks, .split, nil, onBattery),
+            ("single", blocks, .single, "charge,temperature,power,time", onBattery),
+            ("charging", blocks, .single, nil, charging),
+            ("calculating", blocks, .split, nil, calculating),
+            ("without-ring", bare, .split, nil, onBattery),
+        ]
+        let devices = IOSDeviceMonitor(sampleDevices: [])
+        let processStore = try ProcessStore(url: nil)
+        SleepBlockerMonitor.sample = []
+        SignificantEnergyMonitor.sample = []
+        for dark in [false, true] {
+            self.dark = dark
+            NSApp.appearance = appearance
+            for scene in scenes {
+                var settings: [String: Any] = [
+                    PreferenceKey.temperatureUnit: "celsius", PreferenceKey.capacityUnit: "milliampHours",
+                    PreferenceKey.capacityStyle: "raw", PreferenceKey.doubleBarStyle: scene.style.rawValue,
+                    PreferenceKey.panelLayout: scene.layout ?? PanelLayout.standard.stored,
+                    PreferenceKey.panelCircles: scene.circles ?? PanelCircles.standard.stored,
+                    "AppleLanguages": ["en"],
+                ]
+                settings["AppleLocale"] = "en_GB"
+                UserDefaults.standard.setVolatileDomain(settings, forName: UserDefaults.argumentDomain)
+                let history = HistoryController(monitor: scene.monitor, iosDevices: devices, store: try HistoryStore(url: nil))
+                try renderMenuBar(MenuBarScene()
+                    .environmentObject(scene.monitor).environmentObject(devices).environmentObject(history)
+                    .environmentObject(Navigator()).environmentObject(AppUpdater())
+                    .environmentObject(ProcessMonitorController(battery: scene.monitor, store: processStore)),
+                    to: directory.appendingPathComponent("\(scene.name)\(dark ? "-dark" : "").png"))
+                guard scene.name == "default" || scene.name == "single" else { continue }
+                let navigator = Navigator()
+                navigator.settingsSection = .panel
+                try capture(SettingsWindow()
+                    .environmentObject(scene.monitor).environmentObject(devices).environmentObject(history)
+                    .environmentObject(navigator).environmentObject(AppUpdater())
+                    .environmentObject(ProcessMonitorController(battery: scene.monitor, store: processStore))
+                    .environmentObject(Notifier(monitor: scene.monitor, iosDevices: devices)),
+                    title: SettingsSection.panel.title, size: NSSize(width: 780, height: 700),
+                    scrolledTo: scene.name == "single" ? 420 : 0,
+                    to: directory.appendingPathComponent("settings-\(scene.name)\(dark ? "-dark" : "").png"))
+            }
+        }
+        exit(0)
+    }
+
     private static func renderSet(to directory: URL) throws {
         NSApp.appearance = appearance
         UserDefaults.standard.setVolatileDomain([
@@ -384,9 +445,11 @@ enum ReadmeScreenshots {
         }
     }
 
-    private static func makeMonitor(charging: Bool = false) -> BatteryMonitor {
+    private static func makeMonitor(charging: Bool = false, fullCharge: Int = 4518,
+                                    limit: ChargeLimitStatus = ChargeLimitStatus(optimizedChargingEnabled: true),
+                                    time: BatteryTime? = nil) -> BatteryMonitor {
         var registry: [String: Any] = [
-            "AppleRawCurrentCapacity": 3709, "AppleRawMaxCapacity": 4518, "DesignCapacity": 4629,
+            "AppleRawCurrentCapacity": 3709, "AppleRawMaxCapacity": fullCharge, "DesignCapacity": 4629,
             "NominalChargeCapacity": 4546, "CycleCount": 107, "DesignCycleCount9C": 1000,
             "Temperature": 2860, "Voltage": 11720, "Amperage": -530,
             "IsCharging": false, "ExternalConnected": false, "FullyCharged": false,
@@ -424,7 +487,7 @@ enum ReadmeScreenshots {
             chip: "Apple M4", osVersion: "macOS 26.0", bootDate: date.addingTimeInterval(-2 * 86400)),
             name: "MacBook Air (13-inch, M4, 2025)",
             power: PowerReadings(systemWatts: 6.4, adapterWatts: charging ? 28.6 : 0, cpuTemperatureCelsius: 38.2),
-            history: samples, limit: ChargeLimitStatus(optimizedChargingEnabled: true))
+            history: samples, limit: limit, time: time)
     }
 
     private static func makeDevice(isPad: Bool) -> TrackedDevice {
