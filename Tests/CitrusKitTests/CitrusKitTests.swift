@@ -700,10 +700,14 @@ struct FakeSMC: SMCReading {
     @Test func fullyChargedLeavesOutTimeRemaining() {
         var values = Self.values
         values.isFullyCharged = true
+        values.isExternalPowerConnected = true
         #expect(MenuBarFormatter.render("%TIMEREM%", values: values) == "")
         #expect(MenuBarFormatter.render("%CHARGE% %TIMEREM%", values: values) == "76%")
         #expect(MenuBarFormatter.render("%CHARGE% %TIMEREM% %CC%", values: values) == "76% 46")
         #expect(MenuBarFormatter.render("%TIMEREM% %CHARGE%", values: values) == "76%")
+        // Just unplugged, a battery can still report itself full.
+        let unplugged = MenuBarValues(timeRemainingMinutes: 300, isFullyCharged: true)
+        #expect(MenuBarFormatter.render("%TIMEREM%", values: unplugged) == "5:00")
     }
 
     @Test func pausedChargingLeavesOutTimeRemaining() {

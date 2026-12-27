@@ -822,6 +822,8 @@ private struct PanelSettings: View {
 /// The panel's blocks: a checkbox to show each and drag to reorder them.
 private struct PanelLayoutSettings: View {
     @AppStorage(PreferenceKey.panelLayout) private var storedLayout = PanelLayout.standard.stored
+    @AppStorage(PreferenceKey.doubleBarStyle) private var doubleBarStyle = DoubleBarStyle.split
+    @AppStorage(PreferenceKey.panelCircles) private var storedCircles = PanelCircles.standard.stored
     /// The block being dragged, moved live as it passes over the others.
     @ViewState private var dragging: PanelBlock?
 
@@ -854,6 +856,36 @@ private struct PanelLayoutSettings: View {
             Text("Menu bar panel")
         } footer: {
             SettingsNote("Drag a row to change the order, or Control-click it to move it up or down. A block with nothing to show stays hidden, such as Devices with no iPhone or iPad connected.")
+        }
+        // Choices for a block show once it does.
+        if !layout.hidden.contains(.doubleBar) {
+            Section {
+                Picker("Style", selection: $doubleBarStyle) {
+                    Text("Two halves").tag(DoubleBarStyle.split)
+                    Text("One scale").tag(DoubleBarStyle.single)
+                }
+            } header: {
+                Text("Double bar")
+            } footer: {
+                SettingsNote("Two halves show charge and health side by side. One scale is as wide as the battery when new, with the capacity lost to wear hatched.")
+            }
+        }
+        if !layout.hidden.contains(.circles) {
+            Section("Circles") {
+                let circles = PanelCircles(stored: storedCircles)
+                ForEach(circles.readings.indices, id: \.self) { index in
+                    Picker("Circle \(index + 1)", selection: Binding(
+                        get: { circles.readings[index] },
+                        set: { reading in
+                            var changed = circles
+                            changed.set(reading, at: index)
+                            storedCircles = changed.stored
+                        }
+                    )) {
+                        ForEach(CircleReading.allCases) { Text($0.title).tag($0) }
+                    }
+                }
+            }
         }
     }
 
@@ -939,8 +971,11 @@ private struct PanelBlockRow: View {
 extension PanelBlock {
     var title: String {
         switch self {
+        case .ring: "Charge Ring"
         case .charge: "Charge"
         case .health: "Health"
+        case .doubleBar: "Double Bar"
+        case .circles: "Circles"
         case .battery: "Battery"
         case .system: "System"
         case .fan: "Fan"
@@ -953,8 +988,11 @@ extension PanelBlock {
     /// What the block shows, for choosing it.
     var contents: String {
         switch self {
+        case .ring: "Charge with the time left or until charged"
         case .charge: "Charge percentage and bar"
         case .health: "Maximum capacity and bar"
+        case .doubleBar: "Charge and health in one wide bar"
+        case .circles: "Four readings of your choice"
         case .battery: "Cycles, temperature, charge limit"
         case .system: "Power draw, charging or discharging"
         case .fan: "Fan speed, CPU temperature, speed range"
@@ -966,8 +1004,11 @@ extension PanelBlock {
 
     var tint: Color {
         switch self {
+        case .ring: .green
         case .charge: .green
         case .health: .pink
+        case .doubleBar: .mint
+        case .circles: .indigo
         case .battery: .gray
         case .system: .orange
         case .fan: .teal
@@ -979,8 +1020,11 @@ extension PanelBlock {
 
     var systemImage: String {
         switch self {
+        case .ring: "timer"
         case .charge: "battery.75percent"
         case .health: "heart.fill"
+        case .doubleBar: "rectangle.split.2x1.fill"
+        case .circles: "circle.grid.2x2.fill"
         case .battery: "arrow.triangle.2.circlepath"
         case .system: "bolt.fill"
         case .fan: "fan"

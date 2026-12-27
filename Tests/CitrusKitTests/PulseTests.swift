@@ -492,7 +492,7 @@ import Testing
 
 struct PanelLayoutTests {
     @Test func savedLayoutRoundTrips() {
-        let layout = PanelLayout(stored: "fan,-charge,health,battery,system,attention,-devices,significantEnergy")
+        let layout = PanelLayout(stored: "fan,-charge,health,battery,system,attention,-devices,significantEnergy,ring,doubleBar,circles")
         #expect(layout.order.first == .fan)
         #expect(layout.hidden == [.charge, .devices])
         #expect(PanelLayout(stored: layout.stored) == layout)
@@ -504,8 +504,39 @@ struct PanelLayoutTests {
         // Every block once; new ones after their default neighbour.
         #expect(Set(layout.order) == Set(PanelBlock.allCases))
         #expect(layout.order.count == PanelBlock.allCases.count)
-        #expect(Array(layout.order.prefix(3)) == [.system, .fan, .attention])
+        #expect(Array(layout.order.prefix(4)) == [.ring, .system, .fan, .attention])
         #expect(layout.order.firstIndex(of: .health)! == layout.order.firstIndex(of: .charge)! + 1)
+    }
+
+    @Test func onlyTheRingOfTheNewBlocksStartsShown() {
+        // A new installation, and one that saved its order before they existed.
+        for stored in [nil, "charge,health,battery,-system,fan,attention,significantEnergy,devices"] {
+            let layout = PanelLayout(stored: stored)
+            #expect(layout.hidden.isSuperset(of: [.doubleBar, .circles]))
+            #expect(!layout.hidden.contains(.ring))
+            #expect(layout.order.first == .ring)
+        }
+        #expect(PanelLayout(stored: "-system").hidden == [.system, .doubleBar, .circles])
+        // Once turned on, they stay on.
+        var layout = PanelLayout.standard
+        layout.hidden.remove(.doubleBar)
+        #expect(PanelLayout(stored: layout.stored).hidden == [.circles])
+    }
+
+    @Test func circlesRoundTripRepairAndSwap() {
+        #expect(PanelCircles(stored: nil) == .standard)
+        #expect(PanelCircles(stored: "power,bogus,power").readings == [.power, .source, .health, .cycles])
+        var circles = PanelCircles.standard
+        circles.set(.temperature, at: 0)
+        circles.set(.time, at: 1)
+        #expect(circles.readings == [.temperature, .time, .cycles, .health])
+        #expect(PanelCircles(stored: circles.stored) == circles)
+    }
+
+    @Test func theSingleScaleAddsUpToANewBattery() {
+        let worn = BatteryScale(chargeFraction: 0.5, healthFraction: 0.8)
+        #expect(abs(worn.charge - 0.4) < 1e-9 && abs(worn.room - 0.4) < 1e-9 && abs(worn.wear - 0.2) < 1e-9)
+        #expect(BatteryScale(chargeFraction: 1, healthFraction: 1.02) == BatteryScale(chargeFraction: 1, healthFraction: 1))
     }
 
     @Test func separatorsSkipBetweenBars() {

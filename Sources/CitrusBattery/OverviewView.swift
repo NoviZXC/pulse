@@ -67,7 +67,7 @@ struct OverviewView: View {
     private func chargeTile(_ battery: MacBatterySnapshot) -> some View {
         OverviewTile(title: "Charge", destination: .battery) {
             RingGauge(fraction: battery.chargeFraction(style: capacityStyle), tint: .green)
-        } detail: { MacBatteryText.status(battery) }
+        } detail: { MacBatteryText.timeOrStatus(monitor.batteryTime, battery: battery) }
     }
 
     private func healthTile(_ battery: MacBatterySnapshot) -> some View {
@@ -252,7 +252,7 @@ private struct OverviewTile<Picture: View>: View {
 }
 
 /// A percentage in a ring, as in the system's battery widgets.
-private struct RingGauge: View {
+struct RingGauge: View {
     let fraction: Double?
     let tint: Color
 
